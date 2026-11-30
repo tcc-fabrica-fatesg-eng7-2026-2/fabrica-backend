@@ -23,6 +23,7 @@
         <module>iam-service</module>
         <module>equipment-service</module>
         <module>scheduling-service</module>
+        <module>integration-service</module>
     </modules>
 
     <properties>

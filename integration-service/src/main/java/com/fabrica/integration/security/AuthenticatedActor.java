@@ -1,0 +1,28 @@
+package com.fabrica.integration.security;
+
+import java.util.UUID;
+
+public record AuthenticatedActor(
+    String userId,
+    String login,
+    String role,
+    String filialId
+) {
+    public static final String GLOBAL_FILIAL_ID = "-1";
+    public static final String ROLE_ADMIN = "ADMINISTRADOR";
+
+    public boolean isAdmin() {
+        return ROLE_ADMIN.equalsIgnoreCase(role);
+    }
+
+    public boolean isGlobalAdmin() {
+        return isAdmin() && GLOBAL_FILIAL_ID.equals(filialId);
+    }
+
+    public boolean canAccessFilial(UUID targetFilialId) {
+        if (isGlobalAdmin()) {
+            return true;
+        }
+        return targetFilialId != null && targetFilialId.toString().equals(filialId);
+    }
+}

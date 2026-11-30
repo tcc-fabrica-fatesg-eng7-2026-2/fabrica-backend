@@ -1,0 +1,236 @@
+package com.fabrica.integration.service;
+
+import com.fabrica.integration.client.MetrikaApiClient;
+import com.fabrica.integration.client.MetrikaClientException;
+import com.fabrica.integration.domain.EventoProcessado;
+import com.fabrica.integration.domain.IntegracaoCalibracao;
+import com.fabrica.integration.domain.LogIntegracao;
+import com.fabrica.integration.domain.MapeamentoEquipamentoExterno;
+import com.fabrica.integration.domain.StatusIntegracao;
+import com.fabrica.integration.domain.TipoOperacaoIntegracao;
+import com.fabrica.integration.messaging.IntegrationEnvelope;
+import com.fabrica.integration.messaging.IntegrationMessage;
+import com.fabrica.integration.messaging.IntegrationTopic;
+import com.fabrica.integration.repository.EventoProcessadoRepository;
+import com.fabrica.integration.repository.IntegracaoCalibracaoRepository;
+import com.fabrica.integration.repository.LogIntegracaoRepository;
+import com.fabrica.integration.repository.MapeamentoEquipamentoExternoRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class CalibrationBookingService {
+
+    private final IntegracaoCalibracaoRepository integracaoRepository;
+    private final MapeamentoEquipamentoExternoRepository mapeamentoRepository;
+    private final LogIntegracaoRepository logRepository;
+    private final EventoProcessadoRepository eventoProcessadoRepository;
+    private final MetrikaApiClient metrikaApiClient;
+    private final ApplicationEventPublisher eventPublisher;
+
+    public CalibrationBookingService(
+        IntegracaoCalibracaoRepository integracaoRepository,
+        MapeamentoEquipamentoExternoRepository mapeamentoRepository,
+        LogIntegracaoRepository logRepository,
+        EventoProcessadoRepository eventoProcessadoRepository,
+        MetrikaApiClient metrikaApiClient,
+        ApplicationEventPublisher eventPublisher
+    ) {
+        this.integracaoRepository = integracaoRepository;
+        this.mapeamentoRepository = mapeamentoRepository;
+        this.logRepository = logRepository;
+        this.eventoProcessadoRepository = eventoProcessadoRepository;
+        this.metrikaApiClient = metrikaApiClient;
+        this.eventPublisher = eventPublisher;
+    }
+
+    @Transactional
+    public void processBookCommand(UUID eventId, String correlationId, JsonNode payload) {
+        if (eventId != null && eventoProcessadoRepository.existsById(eventId)) {
+            return;
+        }
+
+        UUID agendamentoId = UUID.fromString(payload.get("agendamentoId").asText());
+        UUID filialId = UUID.fromString(payload.get("filialId").asText());
+        UUID instrumentoId = UUID.fromString(payload.get("instrumentoId").asText());
+        String tag = textOrDefault(payload, "instrumentoTag", "TAG-" + instrumentoId.toString().substring(0, 8));
+        String localizacao = textOrDefault(payload, "localizacao", "PLANTA");
+        Integer periodicidadeDias = payload.has("periodicidadeDias") && !payload.get("periodicidadeDias").isNull()
+            ? payload.get("periodicidadeDias").asInt()
+            : 365;
+        String codigoExterno = textOrNull(payload, "terceirizadaCodigoExterno");
+        LocalDate dataPrevista = parseDateOrToday(textOrNull(payload, "dataPrevista"));
+
+        Optional<IntegracaoCalibracao> existingOpt = integracaoRepository.findByAgendamentoId(agendamentoId);
+        if (existingOpt.isPresent()) {
+            StatusIntegracao st = existingOpt.get().getStatus();
+            if (st == StatusIntegracao.AGENDADA || st == StatusIntegracao.CERTIFICADO_COLETADO) {
+                markEventProcessed(eventId, "BookExternalCalibrationCommand");
+                return;
+            }
+        }
+
+        IntegracaoCalibracao integracao = existingOpt.orElseGet(() -> {
+            IntegracaoCalibracao novo = new IntegracaoCalibracao();
+            novo.setAgendamentoId(agendamentoId);
+            novo.setFilialId(filialId);
+            novo.setInstrumentoId(instrumentoId);
+            novo.setInstrumentoTag(tag);
+            novo.setStatus(StatusIntegracao.PENDENTE);
+            novo.setTentativas(0);
+            return novo;
+        });
+
+        integracao.setInstrumentoTag(tag);
+        integracao.setTentativas(integracao.getTentativas() + 1);
+        integracao = integracaoRepository.saveAndFlush(integracao);
+
+        try {
+            String externalEquipmentId = resolveExternalEquipment(
+                instrumentoId, filialId, tag, localizacao, periodicidadeDias, codigoExterno
+            );
+            String externalCalibrationId = metrikaApiClient.openCalibration(
+                externalEquipmentId, dataPrevista, localizacao, agendamentoId.toString()
+            );
+
+            integracao.setExternalEquipmentId(externalEquipmentId);
+            integracao.setExternalCalibrationId(externalCalibrationId);
+            integracao.setStatus(StatusIntegracao.AGENDADA);
+            integracao.setUltimoErro(null);
+            integracaoRepository.saveAndFlush(integracao);
+
+            recordLog(
+                filialId,
+                agendamentoId,
+                TipoOperacaoIntegracao.BOOKING_SENT,
+                true,
+                201,
+                "Calibração externa aberta no Metrika (equipamento=" + externalEquipmentId
+                    + ", calibracao=" + externalCalibrationId + ", tentativa=" + integracao.getTentativas() + ")."
+            );
+
+            Map<String, Object> outPayload = new LinkedHashMap<>();
+            outPayload.put("agendamentoId", agendamentoId);
+            outPayload.put("filialId", filialId);
+            outPayload.put("instrumentoId", instrumentoId);
+            outPayload.put("externalEquipmentId", externalEquipmentId);
+            outPayload.put("externalCalibrationId", externalCalibrationId);
+
+            eventPublisher.publishEvent(new IntegrationMessage(
+                IntegrationTopic.INTEGRATION_EVENTS,
+                agendamentoId.toString(),
+                IntegrationEnvelope.of("BookingSucceeded", correlationId, outPayload)
+            ));
+        } catch (Exception ex) {
+            Integer statusCode = (ex instanceof MetrikaClientException mce) ? mce.getExternalStatusCode() : 500;
+            String sanitizedError = metrikaApiClient.sanitize(ex.getMessage());
+
+            integracao.setStatus(StatusIntegracao.FALHA_ENVIO);
+            integracao.setUltimoErro(sanitizedError);
+            integracaoRepository.saveAndFlush(integracao);
+
+            recordLog(
+                filialId,
+                agendamentoId,
+                TipoOperacaoIntegracao.BOOKING_FAILED,
+                false,
+                statusCode,
+                "Falha ao abrir calibração externa (tentativa=" + integracao.getTentativas() + "): " + sanitizedError
+            );
+
+            Map<String, Object> failPayload = new LinkedHashMap<>();
+            failPayload.put("agendamentoId", agendamentoId);
+            failPayload.put("filialId", filialId);
+            failPayload.put("instrumentoId", instrumentoId);
+            failPayload.put("motivoFalha", sanitizedError);
+
+            eventPublisher.publishEvent(new IntegrationMessage(
+                IntegrationTopic.INTEGRATION_EVENTS,
+                agendamentoId.toString(),
+                IntegrationEnvelope.of("BookingFailed", correlationId, failPayload)
+            ));
+            eventPublisher.publishEvent(new IntegrationMessage(
+                IntegrationTopic.INTEGRATION_DLQ,
+                agendamentoId.toString(),
+                IntegrationEnvelope.of("BookingDeadLetter", correlationId, failPayload)
+            ));
+        }
+
+        markEventProcessed(eventId, "BookExternalCalibrationCommand");
+    }
+
+    private String resolveExternalEquipment(
+        UUID instrumentoId,
+        UUID filialId,
+        String tag,
+        String localizacao,
+        Integer periodicidadeDias,
+        String codigoExterno
+    ) {
+        Optional<MapeamentoEquipamentoExterno> cached = mapeamentoRepository.findById(instrumentoId);
+        if (cached.isPresent()) {
+            return cached.get().getExternalEquipmentId();
+        }
+
+        String externalId = metrikaApiClient.findEquipmentIdByTag(tag)
+            .orElseGet(() -> metrikaApiClient.createEquipment(tag, localizacao, periodicidadeDias, codigoExterno));
+
+        mapeamentoRepository.saveAndFlush(
+            new MapeamentoEquipamentoExterno(instrumentoId, filialId, tag, externalId)
+        );
+        return externalId;
+    }
+
+    private void recordLog(
+        UUID filialId,
+        UUID agendamentoId,
+        TipoOperacaoIntegracao tipo,
+        boolean sucesso,
+        Integer statusCode,
+        String mensagem
+    ) {
+        LogIntegracao log = new LogIntegracao();
+        log.setFilialId(filialId);
+        log.setAgendamentoId(agendamentoId);
+        log.setTipoOperacao(tipo);
+        log.setSucesso(sucesso);
+        log.setCodigoStatusExterno(statusCode);
+        log.setMensagem(metrikaApiClient.sanitize(mensagem));
+        logRepository.saveAndFlush(log);
+    }
+
+    private void markEventProcessed(UUID eventId, String eventType) {
+        if (eventId != null && !eventoProcessadoRepository.existsById(eventId)) {
+            eventoProcessadoRepository.saveAndFlush(new EventoProcessado(eventId, eventType, Instant.now()));
+        }
+    }
+
+    private String textOrNull(JsonNode node, String field) {
+        if (node == null || !node.has(field) || node.get(field).isNull()) {
+            return null;
+        }
+        String text = node.get(field).asText();
+        return text.isBlank() ? null : text;
+    }
+
+    private String textOrDefault(JsonNode node, String field, String fallback) {
+        String val = textOrNull(node, field);
+        return val != null ? val : fallback;
+    }
+
+    private LocalDate parseDateOrToday(String value) {
+        if (value == null || value.isBlank()) {
+            return LocalDate.now();
+        }
+        return LocalDate.parse(value.length() >= 10 ? value.substring(0, 10) : value);
+    }
+}
