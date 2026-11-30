@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fabrica.local/schemas/scheduling.saga.events/v1.json",
+  "title": "SchedulingSagaMessage",
+  "description": "Contratos assíncronos da Saga de calibração entre scheduling-service e integration-service (tópicos scheduling.calibration.commands, integration.calibration.events e scheduling.calibration.events).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "occurredAt", "correlationId", "schemaVersion", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "BookExternalCalibrationCommand",
+        "BookingSucceeded",
+        "BookingFailed",
+        "CertificateCollected",
+        "CalibrationConcluded"
+      ]
+    },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "payload": {
+      "type": "object",
+      "required": ["agendamentoId", "instrumentoId", "filialId"],
+      "properties": {
+        "agendamentoId": { "type": "string", "format": "uuid" },
+        "filialId": { "type": "string", "format": "uuid" },
+        "instrumentoId": { "type": "string", "format": "uuid" },
+        "instrumentoTag": { "type": ["string", "null"] },
+        "instrumentoNome": { "type": ["string", "null"] },
+        "localizacao": { "type": ["string", "null"] },
+        "periodicidadeDias": { "type": ["integer", "null"] },
+        "terceirizadaId": { "type": ["string", "null"], "format": "uuid" },
+        "terceirizadaCodigoExterno": { "type": ["string", "null"] },
+        "dataPrevista": { "type": ["string", "null"], "format": "date" },
+        "externalCalibrationId": { "type": ["string", "null"] },
+        "externalEquipmentId": { "type": ["string", "null"] },
+        "motivoFalha": { "type": ["string", "null"] },
+        "certificadoId": { "type": ["string", "null"], "format": "uuid" },
+        "numeroCertificado": { "type": ["string", "null"] },
+        "numeroCertificadoAnterior": { "type": ["string", "null"] },
+        "dataCalibracao": { "type": ["string", "null"], "format": "date" },
+        "dataEmissaoCertificado": { "type": ["string", "null"], "format": "date" },
+        "proximaCalibracao": { "type": ["string", "null"], "format": "date" },
+        "conformidadeExterna": { "type": ["string", "null"] },
+        "urlPdfExterno": { "type": ["string", "null"] },
+        "statusValidacao": { "type": ["string", "null"], "enum": ["APROVADO", "REPROVADO", null] },
+        "validadoPorNome": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

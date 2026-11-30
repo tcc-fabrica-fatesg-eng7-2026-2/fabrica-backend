@@ -1,0 +1,360 @@
+openapi: 3.1.0
+info:
+  title: Fabrica Backend — Scheduling & Certificates API
+  version: 1.0.0
+  description: >
+    Contrato REST do microserviço scheduling-service para painel de vencimentos, cronograma base,
+    monitoramento automático/manual de calibrações, orquestração Saga e validação técnica de certificados.
+    Autenticação via JWT emitido pelo iam-service e erros em RFC 7807.
+servers:
+  - url: http://localhost:8083
+    description: Ambiente local de desenvolvimento (scheduling-service)
+
+tags:
+  - name: Health
+  - name: Painel
+  - name: Monitoramento
+  - name: Agendamentos
+  - name: Certificados
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    SituacaoPrazo:
+      type: string
+      enum: [NO_PRAZO, CALIBRAR, ATRASADO, SEM_CRONOGRAMA]
+
+    TipoOrigemAgendamento:
+      type: string
+      enum: [AUTOMATICO, MANUAL]
+
+    StatusAgendamento:
+      type: string
+      enum:
+        - PENDENTE_APROVACAO
+        - SOLICITACAO_ENVIADA
+        - AGENDADO_TERCEIRIZADA
+        - AGUARDANDO_CERTIFICADO
+        - AGUARDANDO_VALIDACAO
+        - CONCLUIDO
+        - FALHA_INTEGRACAO
+        - CANCELADO
+
+    StatusValidacaoCertificado:
+      type: string
+      enum: [AGUARDANDO_VALIDACAO, APROVADO, REPROVADO]
+
+    HealthResponse:
+      type: object
+      required: [status, service, timestamp]
+      properties:
+        status: { type: string, enum: [UP] }
+        service: { type: string, example: scheduling-service }
+        timestamp: { type: string, format: date-time }
+
+    UpdateCronogramaRequest:
+      type: object
+      properties:
+        dataUltimaCalibracao: { type: [string, "null"], format: date }
+        dataProximaCalibracao: { type: [string, "null"], format: date }
+        ultimoNumeroCertificado: { type: [string, "null"], maxLength: 80 }
+
+    PainelVencimentoItemResponse:
+      type: object
+      required: [instrumentoId, filialId, departamentoId, tag, nome, periodicidadeDias, agendamentoAutomatico, situacaoPrazo, possuiAgendamentoAberto]
+      properties:
+        instrumentoId: { type: string, format: uuid }
+        filialId: { type: string, format: uuid }
+        departamentoId: { type: string, format: uuid }
+        departamentoNome: { type: [string, "null"] }
+        terceirizadaPadraoId: { type: [string, "null"], format: uuid }
+        terceirizadaPadraoNome: { type: [string, "null"] }
+        tag: { type: string }
+        nome: { type: string }
+        classificacao: { type: [string, "null"] }
+        equipamentoCritico: { type: boolean }
+        periodicidadeDias: { type: integer }
+        agendamentoAutomatico: { type: boolean }
+        dataUltimaCalibracao: { type: [string, "null"], format: date }
+        dataProximaCalibracao: { type: [string, "null"], format: date }
+        ultimoNumeroCertificado: { type: [string, "null"] }
+        diasParaVencimento: { type: [integer, "null"], format: int64 }
+        situacaoPrazo: { $ref: "#/components/schemas/SituacaoPrazo" }
+        possuiAgendamentoAberto: { type: boolean }
+
+    MonitoramentoExecucaoResponse:
+      type: object
+      required: [instrumentosAnalisados, agendamentosCriadosAutomaticos, agendamentosCriadosPendentes, ignoradosJaAbertos, executadoEm]
+      properties:
+        instrumentosAnalisados: { type: integer }
+        agendamentosCriadosAutomaticos: { type: integer }
+        agendamentosCriadosPendentes: { type: integer }
+        ignoradosJaAbertos: { type: integer }
+        executadoEm: { type: string, format: date-time }
+
+    CreateAgendamentoRequest:
+      type: object
+      required: [instrumentoId, dataPrevista]
+      properties:
+        instrumentoId: { type: string, format: uuid }
+        terceirizadaId: { type: [string, "null"], format: uuid }
+        dataPrevista: { type: string, format: date }
+        enviarImediatamente: { type: boolean, default: false }
+        observacao: { type: [string, "null"], maxLength: 1000 }
+
+    AprovarAgendamentoRequest:
+      type: object
+      properties:
+        terceirizadaId: { type: [string, "null"], format: uuid }
+        dataPrevista: { type: [string, "null"], format: date }
+        observacao: { type: [string, "null"], maxLength: 1000 }
+
+    CancelarAgendamentoRequest:
+      type: object
+      required: [motivo]
+      properties:
+        motivo: { type: string, minLength: 3, maxLength: 500 }
+
+    AgendamentoResponse:
+      type: object
+      required: [id, filialId, instrumentoId, tipoOrigem, status, dataPrevista, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        filialId: { type: string, format: uuid }
+        instrumentoId: { type: string, format: uuid }
+        instrumentoTag: { type: [string, "null"] }
+        instrumentoNome: { type: [string, "null"] }
+        terceirizadaId: { type: [string, "null"], format: uuid }
+        terceirizadaNome: { type: [string, "null"] }
+        tipoOrigem: { $ref: "#/components/schemas/TipoOrigemAgendamento" }
+        status: { $ref: "#/components/schemas/StatusAgendamento" }
+        dataPrevista: { type: string, format: date }
+        aprovadoPorInstrumentadorId: { type: [string, "null"], format: uuid }
+        aprovadoEm: { type: [string, "null"], format: date-time }
+        externalCalibrationId: { type: [string, "null"] }
+        externalEquipmentId: { type: [string, "null"] }
+        motivoFalha: { type: [string, "null"] }
+        motivoCancelamento: { type: [string, "null"] }
+        observacao: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    ValidarCertificadoRequest:
+      type: object
+      required: [statusValidacao]
+      properties:
+        statusValidacao:
+          type: string
+          enum: [APROVADO, REPROVADO]
+        erroMaximoEncontrado: { type: [number, "null"] }
+        pontoMaiorErro: { type: [string, "null"], maxLength: 80 }
+        erro: { type: [number, "null"] }
+        erroMaximoAceitavel: { type: [number, "null"] }
+        unidadeMedida: { type: [string, "null"], maxLength: 30 }
+        requerCorrecao: { type: [boolean, "null"] }
+        observacao: { type: [string, "null"], maxLength: 1000 }
+
+    CertificadoResponse:
+      type: object
+      required: [id, filialId, agendamentoId, instrumentoId, numeroCertificado, dataCalibracao, statusValidacao, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        filialId: { type: string, format: uuid }
+        agendamentoId: { type: string, format: uuid }
+        instrumentoId: { type: string, format: uuid }
+        instrumentoTag: { type: [string, "null"] }
+        numeroCertificado: { type: string }
+        numeroCertificadoAnterior: { type: [string, "null"] }
+        dataCalibracao: { type: string, format: date }
+        dataEmissaoCertificado: { type: [string, "null"], format: date }
+        conformidadeExterna: { type: [string, "null"] }
+        urlPdfExterno: { type: [string, "null"] }
+        erroMaximoEncontrado: { type: [number, "null"] }
+        pontoMaiorErro: { type: [string, "null"] }
+        erro: { type: [number, "null"] }
+        erroMaximoAceitavel: { type: [number, "null"] }
+        unidadeMedida: { type: [string, "null"] }
+        requerCorrecao: { type: [boolean, "null"] }
+        statusValidacao: { $ref: "#/components/schemas/StatusValidacaoCertificado" }
+        validadoPorInstrumentadorId: { type: [string, "null"], format: uuid }
+        validadoPorNome: { type: [string, "null"] }
+        validadoEm: { type: [string, "null"], format: date-time }
+        observacao: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [Health]
+      summary: Verifica disponibilidade pública do scheduling-service
+      responses:
+        "200":
+          description: Serviço operacional
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthResponse" }
+
+  /api/v1/painel/vencimentos:
+    get:
+      tags: [Painel]
+      summary: Lista paginada de vencimentos de instrumentos ativos com cálculo de situação em dias
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: filialId, in: query, schema: { type: string, format: uuid } }
+        - { name: departamentoId, in: query, schema: { type: string, format: uuid } }
+        - { name: situacaoPrazo, in: query, schema: { $ref: "#/components/schemas/SituacaoPrazo" } }
+        - { name: equipamentoCritico, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200": { description: Página do painel de vencimentos }
+
+  /api/v1/instrumentos/{instrumentoId}/cronograma:
+    put:
+      tags: [Painel]
+      summary: Define ou ajusta a data-base de calibração e último certificado de um instrumento sincronizado
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: instrumentoId, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateCronogramaRequest" }
+      responses:
+        "200":
+          description: Cronograma atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PainelVencimentoItemResponse" }
+
+  /api/v1/monitoramento/executar:
+    post:
+      tags: [Monitoramento]
+      summary: Dispara sob demanda a rotina de verificação de vencimentos e abertura de agendamentos
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Resumo da execução do monitoramento
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MonitoramentoExecucaoResponse" }
+
+  /api/v1/agendamentos:
+    get:
+      tags: [Agendamentos]
+      summary: Lista paginada de agendamentos de calibração
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: filialId, in: query, schema: { type: string, format: uuid } }
+        - { name: instrumentoId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusAgendamento" } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200": { description: Página de agendamentos }
+    post:
+      tags: [Agendamentos]
+      summary: Cria um agendamento manual avulso de calibração
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAgendamentoRequest" }
+      responses:
+        "201": { description: Agendamento criado }
+        "409": { description: Já existe agendamento aberto para o instrumento }
+
+  /api/v1/agendamentos/{id}:
+    get:
+      tags: [Agendamentos]
+      summary: Consulta agendamento por ID
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Detalhes do agendamento }
+
+  /api/v1/agendamentos/{id}/aprovar:
+    post:
+      tags: [Agendamentos]
+      summary: Aprova agendamento em PENDENTE_APROVACAO e dispara comando Saga para a terceirizada
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AprovarAgendamentoRequest" }
+      responses:
+        "200": { description: Agendamento aprovado e enviado }
+        "409": { description: Transição de estado inválida }
+
+  /api/v1/agendamentos/{id}/cancelar:
+    post:
+      tags: [Agendamentos]
+      summary: Cancela agendamento ainda não concluído
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CancelarAgendamentoRequest" }
+      responses:
+        "200": { description: Agendamento cancelado }
+        "409": { description: Agendamento já concluído ou cancelado }
+
+  /api/v1/agendamentos/{id}/reenviar:
+    post:
+      tags: [Agendamentos]
+      summary: Reenvia comando Saga para agendamento em FALHA_INTEGRACAO
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Comando reenviado }
+        "409": { description: Agendamento não está em FALHA_INTEGRACAO }
+
+  /api/v1/certificados:
+    get:
+      tags: [Certificados]
+      summary: Lista paginada e histórico de certificados metrológicos
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: filialId, in: query, schema: { type: string, format: uuid } }
+        - { name: instrumentoId, in: query, schema: { type: string, format: uuid } }
+        - { name: statusValidacao, in: query, schema: { $ref: "#/components/schemas/StatusValidacaoCertificado" } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200": { description: Página de certificados }
+
+  /api/v1/certificados/{id}:
+    get:
+      tags: [Certificados]
+      summary: Consulta certificado por ID
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Detalhes do certificado }
+
+  /api/v1/certificados/{id}/validar:
+    post:
+      tags: [Certificados]
+      summary: Registra análise metrológica e parecer técnico (APROVADO/REPROVADO), encerrando o agendamento
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ValidarCertificadoRequest" }
+      responses:
+        "200": { description: Certificado validado e agendamento concluído }
+        "409": { description: Certificado já validado (imutável) }
