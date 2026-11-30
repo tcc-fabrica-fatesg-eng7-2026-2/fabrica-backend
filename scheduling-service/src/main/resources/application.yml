@@ -1,0 +1,62 @@
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: scheduling-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/scheduling_db}
+    username: ${DB_USER:fabrica}
+    password: ${DB_PASSWORD:fabrica}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    listener:
+      observation-enabled: true
+    consumer:
+      group-id: scheduling-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+
+scheduling:
+  kafka:
+    enabled: ${SCHEDULING_KAFKA_ENABLED:true}
+  monitor:
+    enabled: ${SCHEDULING_MONITOR_ENABLED:true}
+    dias-antecedencia: ${SCHEDULING_DIAS_ANTECEDENCIA:30}
+    cron: ${SCHEDULING_MONITOR_CRON:0 0 6 * * *}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  tracing:
+    enabled: ${OTEL_TRACING_ENABLED:true}
+    sampling:
+      probability: ${OTEL_TRACING_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    metrics:
+      export:
+        enabled: ${OTEL_METRICS_ENABLED:true}
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: ${OTEL_METRICS_STEP:15s}
+    logging:
+      enabled: ${OTEL_LOGGING_ENABLED:true}
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  metrics:
+    tags:
+      service.name: ${spring.application.name}
+      service.namespace: fabrica-backend
+      service.version: 0.1.0-SNAPSHOT
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:dev}

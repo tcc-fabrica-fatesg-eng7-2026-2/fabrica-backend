@@ -1,0 +1,101 @@
+contractVersion: "1.0.0"
+feature: "005-observabilidade-otel-grafana"
+standard: "OpenTelemetry OTLP v1 + W3C TraceContext"
+
+ingest:
+  collectorService: "otel-collector"
+  protocols:
+    otlpGrpc:
+      port: 4317
+      signals: [traces, metrics, logs]
+    otlpHttp:
+      port: 4318
+      endpoints:
+        traces: "/v1/traces"
+        metrics: "/v1/metrics"
+        logs: "/v1/logs"
+
+resourceAttributes:
+  required:
+    - key: "service.name"
+      allowedValues: ["iam-service", "equipment-service", "scheduling-service", "integration-service"]
+    - key: "service.namespace"
+      value: "fabrica-backend"
+    - key: "service.version"
+      value: "0.1.0-SNAPSHOT"
+    - key: "deployment.environment"
+      allowedValues: ["dev", "prod"]
+
+logPolicy:
+  initialThreshold: "ERROR"
+  minSeverityNumber: 17
+  allowedSeverities: ["ERROR", "ERROR2", "ERROR3", "ERROR4", "FATAL", "FATAL2", "FATAL3", "FATAL4"]
+  droppedSeverities: ["TRACE", "DEBUG", "INFO", "WARN"]
+  configurableViaEnv: "OTEL_LOG_LEVEL_THRESHOLD"
+  doubleEnforcement:
+    - layer: "application-logback"
+      mechanism: "ThresholdFilter(${OTEL_LOG_LEVEL_THRESHOLD:-ERROR})"
+    - layer: "otel-collector"
+      mechanism: "filter/logs_error_only (severity_number < SEVERITY_NUMBER_ERROR)"
+
+securityRedaction:
+  prohibitedPatterns:
+    - "(?i)Bearer\\s+[A-Za-z0-9\\-._~+/]+=*"
+    - "(?i)(password|senha|secret|access_token|refresh_token|jwt)\\s*[:=]\\s*[^\\s,;&\"]+"
+  replacement: "[REDACTED]"
+
+backends:
+  traces:
+    engine: "grafana/tempo:2.6.1"
+    endpointInternal: "tempo:4317"
+    protocol: "otlp-grpc"
+  metrics:
+    engine: "prom/prometheus:v2.55.1"
+    endpointInternal: "http://prometheus:9090/api/v1/otlp"
+    protocol: "otlp-http"
+    features: ["otlp-receiver", "exemplar-storage"]
+  logs:
+    engine: "grafana/loki:3.2.1"
+    endpointInternal: "http://loki:3100/otlp"
+    protocol: "otlp-http"
+    structuredMetadataEnabled: true
+  visualization:
+    engine: "grafana/grafana:11.3.0"
+    datasourcesProvisioned:
+      - uid: "fabrica-prometheus"
+        type: "prometheus"
+        exemplarTraceIdLink: "fabrica-tempo"
+      - uid: "fabrica-tempo"
+        type: "tempo"
+        tracesToLogsDatasource: "fabrica-loki"
+        tracesToMetricsDatasource: "fabrica-prometheus"
+      - uid: "fabrica-loki"
+        type: "loki"
+        derivedFieldTraceIdLink: "fabrica-tempo"
+    dashboardsProvisioned:
+      - uid: "fabrica-overview"
+        title: "Fabrica Backend — Visão Geral (RED & JVM)"
+      - uid: "fabrica-saga-integration"
+        title: "Fabrica Backend — Saga Kafka, Polling Metrika & Erros Críticos"
+
+environments:
+  dev:
+    composeFile: "docker-compose.observability.dev.yml"
+    collectorConfig: "infra/observability/dev/otel-collector-config.yaml"
+    samplingPolicy: "always_on (100%)"
+    retention:
+      prometheus: "3d"
+      tempo: "24h"
+      loki: "48h"
+  prod:
+    composeFile: "docker-compose.observability.prod.yml"
+    envTemplate: ".env.observability.prod.example"
+    collectorConfig: "infra/observability/prod/otel-collector-config.yaml"
+    samplingPolicy: "tail_sampling (100% errors, 100% latency >= 1000ms, 15% healthy)"
+    requiredEnvVars:
+      - "GRAFANA_ADMIN_USER"
+      - "GRAFANA_ADMIN_PASSWORD"
+    retention:
+      prometheus: "15d"
+      tempo: "168h"
+      loki: "720h"

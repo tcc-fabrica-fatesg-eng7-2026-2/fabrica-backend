@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <springProperty scope="context" name="springAppName" source="spring.application.name" defaultValue="scheduling-service"/>
+    <conversionRule conversionWord="maskedMsg" converterClass="com.fabrica.scheduling.observability.SensitiveDataMaskingConverter"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [${springAppName},%X{traceId:-},%X{spanId:-}] [%thread] %logger{36} : %maskedMsg%n</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="OTEL_CRITICAL" class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>${OTEL_LOG_LEVEL_THRESHOLD:-ERROR}</level>
+        </filter>
+        <captureExperimentalAttributes>true</captureExperimentalAttributes>
+        <captureMdcAttributes>*</captureMdcAttributes>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="OTEL_CRITICAL"/>
+    </root>
+</configuration>

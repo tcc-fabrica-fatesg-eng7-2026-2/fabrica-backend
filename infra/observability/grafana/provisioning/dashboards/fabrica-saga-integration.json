@@ -1,0 +1,90 @@
+{
+  "uid": "fabrica-saga-integration",
+  "title": "Fabrica Backend — Saga Kafka, Polling Metrika & Erros Críticos",
+  "tags": ["fabrica-backend", "saga", "kafka", "metrika", "errors"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Agendamentos Disparados (scheduling-service)",
+      "datasource": { "type": "prometheus", "uid": "fabrica-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (origin, status) (increase(fabrica_calibration_bookings_dispatched_total[15m]))",
+          "legendFormat": "{{origin}} - {{status}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Aberturas no Metrika & Mensagens DLQ (integration-service)",
+      "datasource": { "type": "prometheus", "uid": "fabrica-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(fabrica_integration_bookings_total[15m]))",
+          "legendFormat": "booking {{outcome}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (reason) (increase(fabrica_integration_dlq_messages_total[15m]))",
+          "legendFormat": "DLQ {{reason}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Coleta de Certificados (Polling) & Validações Técnicas",
+      "datasource": { "type": "prometheus", "uid": "fabrica-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(fabrica_integration_certificates_collected_total[15m]))",
+          "legendFormat": "polling {{outcome}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (decision) (increase(fabrica_calibration_certificates_validated_total[15m]))",
+          "legendFormat": "validacao {{decision}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Duração dos Ciclos de Polling Metrika (ms)",
+      "datasource": { "type": "prometheus", "uid": "fabrica-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(fabrica_integration_polling_cycles_milliseconds_sum[5m]) / rate(fabrica_integration_polling_cycles_milliseconds_count[5m])",
+          "legendFormat": "média {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "Erros Críticos de Saga e Integração Metrika (Loki — ERROR / CRITICAL)",
+      "datasource": { "type": "loki", "uid": "fabrica-loki" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=~\"scheduling-service|integration-service\"}"
+        }
+      ]
+    }
+  ]
+}

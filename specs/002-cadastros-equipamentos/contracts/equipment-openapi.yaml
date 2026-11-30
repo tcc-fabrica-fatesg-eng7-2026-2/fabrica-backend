@@ -1,0 +1,819 @@
+openapi: 3.1.0
+info:
+  title: Fabrica Backend — Equipment & Cadastros API
+  version: 1.0.0
+  description: >
+    Contrato REST do microserviço equipment-service para gestão de Filiais, Departamentos/Áreas,
+    Empresas Terceirizadas, Instrumentos de Medição (alinhados à planilha AN-NR-MAN-1001) e
+    Parâmetros Operacionais. Autenticação via JWT emitido pelo iam-service e erros em RFC 7807.
+servers:
+  - url: http://localhost:8082
+    description: Ambiente local de desenvolvimento (equipment-service)
+
+tags:
+  - name: Health
+  - name: Filiais
+  - name: Departamentos
+  - name: Terceirizadas
+  - name: Instrumentos
+  - name: Parametros
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ClassificacaoInstrumento:
+      type: string
+      enum: [PCC, PPRO, NORMA, CONTROLE]
+
+    FrequenciaCalibracao:
+      type: string
+      enum: [SEMESTRAL, ANUAL, PERSONALIZADA]
+
+    TipoValor:
+      type: string
+      enum: [NUMERO, LISTA, BOOLEAN, TEXTO]
+
+    HealthResponse:
+      type: object
+      required: [status, service, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [UP]
+        service:
+          type: string
+          example: equipment-service
+        timestamp:
+          type: string
+          format: date-time
+
+    PageMeta:
+      type: object
+      required: [page, size, totalElements, totalPages]
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, code, message]
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+
+    CreateFilialRequest:
+      type: object
+      required: [nome, cnpj]
+      properties:
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 150
+        cnpj:
+          type: string
+          minLength: 14
+          maxLength: 18
+        endereco:
+          type: [string, "null"]
+          maxLength: 255
+
+    UpdateFilialRequest:
+      type: object
+      properties:
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 150
+        cnpj:
+          type: string
+          minLength: 14
+          maxLength: 18
+        endereco:
+          type: [string, "null"]
+          maxLength: 255
+        ativo:
+          type: boolean
+
+    FilialResponse:
+      type: object
+      required: [id, nome, cnpj, ativo, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        cnpj:
+          type: string
+        endereco:
+          type: [string, "null"]
+        ativo:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateDepartamentoRequest:
+      type: object
+      required: [filialId, nome]
+      properties:
+        filialId:
+          type: string
+          format: uuid
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 120
+        codigo:
+          type: [string, "null"]
+          maxLength: 30
+        descricao:
+          type: [string, "null"]
+          maxLength: 500
+
+    UpdateDepartamentoRequest:
+      type: object
+      properties:
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 120
+        codigo:
+          type: [string, "null"]
+          maxLength: 30
+        descricao:
+          type: [string, "null"]
+          maxLength: 500
+        ativo:
+          type: boolean
+
+    DepartamentoResponse:
+      type: object
+      required: [id, filialId, nome, ativo, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        filialId:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        codigo:
+          type: [string, "null"]
+        descricao:
+          type: [string, "null"]
+        ativo:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateTerceirizadaRequest:
+      type: object
+      required: [nome, cnpj]
+      properties:
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 180
+        cnpj:
+          type: string
+          minLength: 14
+          maxLength: 18
+        emailContato:
+          type: [string, "null"]
+          format: email
+          maxLength: 180
+        telefoneContato:
+          type: [string, "null"]
+          maxLength: 30
+        codigoExterno:
+          type: [string, "null"]
+          maxLength: 64
+
+    UpdateTerceirizadaRequest:
+      type: object
+      properties:
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 180
+        cnpj:
+          type: string
+          minLength: 14
+          maxLength: 18
+        emailContato:
+          type: [string, "null"]
+          format: email
+          maxLength: 180
+        telefoneContato:
+          type: [string, "null"]
+          maxLength: 30
+        codigoExterno:
+          type: [string, "null"]
+          maxLength: 64
+        ativo:
+          type: boolean
+
+    TerceirizadaResponse:
+      type: object
+      required: [id, nome, cnpj, ativo, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        cnpj:
+          type: string
+        emailContato:
+          type: [string, "null"]
+        telefoneContato:
+          type: [string, "null"]
+        codigoExterno:
+          type: [string, "null"]
+        ativo:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateInstrumentoRequest:
+      type: object
+      required:
+        - filialId
+        - departamentoId
+        - tag
+        - nome
+        - localizacao
+        - unidadeMedida
+        - classificacao
+        - equipamentoCritico
+        - frequencia
+        - agendamentoAutomatico
+      properties:
+        filialId:
+          type: string
+          format: uuid
+        departamentoId:
+          type: string
+          format: uuid
+        terceirizadaPadraoId:
+          type: [string, "null"]
+          format: uuid
+        tag:
+          type: string
+          minLength: 2
+          maxLength: 60
+        tagAnterior:
+          type: [string, "null"]
+          maxLength: 60
+        corEtiqueta:
+          type: [string, "null"]
+          maxLength: 30
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 180
+        localizacao:
+          type: string
+          minLength: 2
+          maxLength: 180
+        equipamentoAssociado:
+          type: [string, "null"]
+          maxLength: 180
+        descricao:
+          type: [string, "null"]
+          maxLength: 1000
+        rangeInicial:
+          type: [number, "null"]
+        rangeFinal:
+          type: [number, "null"]
+        faixaUsoInicial:
+          type: [number, "null"]
+        faixaUsoFinal:
+          type: [number, "null"]
+        unidadeMedida:
+          type: string
+          minLength: 1
+          maxLength: 30
+        classificacao:
+          $ref: "#/components/schemas/ClassificacaoInstrumento"
+        equipamentoCritico:
+          type: boolean
+        frequencia:
+          $ref: "#/components/schemas/FrequenciaCalibracao"
+        periodicidadeDias:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 3650
+        numeroSap:
+          type: [string, "null"]
+          maxLength: 60
+        numeroPlano:
+          type: [string, "null"]
+          maxLength: 60
+        agendamentoAutomatico:
+          type: boolean
+
+    UpdateInstrumentoRequest:
+      type: object
+      properties:
+        departamentoId:
+          type: string
+          format: uuid
+        terceirizadaPadraoId:
+          type: [string, "null"]
+          format: uuid
+        tag:
+          type: string
+          minLength: 2
+          maxLength: 60
+        tagAnterior:
+          type: [string, "null"]
+          maxLength: 60
+        corEtiqueta:
+          type: [string, "null"]
+          maxLength: 30
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 180
+        localizacao:
+          type: string
+          minLength: 2
+          maxLength: 180
+        equipamentoAssociado:
+          type: [string, "null"]
+          maxLength: 180
+        descricao:
+          type: [string, "null"]
+          maxLength: 1000
+        rangeInicial:
+          type: [number, "null"]
+        rangeFinal:
+          type: [number, "null"]
+        faixaUsoInicial:
+          type: [number, "null"]
+        faixaUsoFinal:
+          type: [number, "null"]
+        unidadeMedida:
+          type: string
+          minLength: 1
+          maxLength: 30
+        classificacao:
+          $ref: "#/components/schemas/ClassificacaoInstrumento"
+        equipamentoCritico:
+          type: boolean
+        frequencia:
+          $ref: "#/components/schemas/FrequenciaCalibracao"
+        periodicidadeDias:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 3650
+        numeroSap:
+          type: [string, "null"]
+          maxLength: 60
+        numeroPlano:
+          type: [string, "null"]
+          maxLength: 60
+        agendamentoAutomatico:
+          type: boolean
+        ativo:
+          type: boolean
+
+    InstrumentoResponse:
+      type: object
+      required:
+        - id
+        - filialId
+        - departamentoId
+        - departamentoNome
+        - tag
+        - nome
+        - localizacao
+        - unidadeMedida
+        - classificacao
+        - equipamentoCritico
+        - frequencia
+        - periodicidadeDias
+        - agendamentoAutomatico
+        - ativo
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        filialId:
+          type: string
+          format: uuid
+        departamentoId:
+          type: string
+          format: uuid
+        departamentoNome:
+          type: string
+        terceirizadaPadraoId:
+          type: [string, "null"]
+          format: uuid
+        terceirizadaPadraoNome:
+          type: [string, "null"]
+        tag:
+          type: string
+        tagAnterior:
+          type: [string, "null"]
+        corEtiqueta:
+          type: [string, "null"]
+        nome:
+          type: string
+        localizacao:
+          type: string
+        equipamentoAssociado:
+          type: [string, "null"]
+        descricao:
+          type: [string, "null"]
+        rangeInicial:
+          type: [number, "null"]
+        rangeFinal:
+          type: [number, "null"]
+        faixaUsoInicial:
+          type: [number, "null"]
+        faixaUsoFinal:
+          type: [number, "null"]
+        unidadeMedida:
+          type: string
+        classificacao:
+          $ref: "#/components/schemas/ClassificacaoInstrumento"
+        equipamentoCritico:
+          type: boolean
+        frequencia:
+          $ref: "#/components/schemas/FrequenciaCalibracao"
+        periodicidadeDias:
+          type: integer
+        numeroSap:
+          type: [string, "null"]
+        numeroPlano:
+          type: [string, "null"]
+        agendamentoAutomatico:
+          type: boolean
+        ativo:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ParametroResolvedResponse:
+      type: object
+      required: [chave, descricao, tipoValor, porFilial, filialIdEfetiva, valor]
+      properties:
+        chave:
+          type: string
+        descricao:
+          type: string
+        tipoValor:
+          $ref: "#/components/schemas/TipoValor"
+        porFilial:
+          type: boolean
+        filialIdEfetiva:
+          type: string
+        valor:
+          type: string
+        valoresPermitidos:
+          type: array
+          items:
+            type: string
+
+    UpsertParametroValorRequest:
+      type: object
+      required: [filialId, valor]
+      properties:
+        filialId:
+          type: string
+          description: "'-1' para valor global ou UUID da filial"
+        valor:
+          type: string
+          minLength: 1
+          maxLength: 255
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [Health]
+      summary: Verifica disponibilidade do equipment-service
+      responses:
+        "200":
+          description: Serviço operacional
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /api/v1/filiais:
+    get:
+      tags: [Filiais]
+      summary: Lista filiais (paginado; escopado para usuários locais)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: ativo, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200": { description: Lista paginada de filiais }
+    post:
+      tags: [Filiais]
+      summary: Cria uma nova filial (somente ADMINISTRADOR global)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateFilialRequest" }
+      responses:
+        "201": { description: Filial criada }
+        "403": { description: Sem permissão }
+        "409": { description: CNPJ duplicado }
+        "422": { description: Erro de validação }
+
+  /api/v1/filiais/{id}:
+    get:
+      tags: [Filiais]
+      summary: Consulta filial por ID
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Detalhes da filial }
+        "404": { description: Não encontrada }
+    patch:
+      tags: [Filiais]
+      summary: Atualiza filial (somente ADMINISTRADOR global)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateFilialRequest" }
+      responses:
+        "200": { description: Filial atualizada }
+    delete:
+      tags: [Filiais]
+      summary: Inativa logicamente filial sem departamentos/instrumentos ativos
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Filial inativada }
+        "409": { description: Existem departamentos ou instrumentos ativos vinculados }
+
+  /api/v1/departamentos:
+    get:
+      tags: [Departamentos]
+      summary: Lista departamentos/áreas com filtros por filial, ativo e busca
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: filialId, in: query, schema: { type: string, format: uuid } }
+        - { name: ativo, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200": { description: Lista paginada de departamentos }
+    post:
+      tags: [Departamentos]
+      summary: Cria departamento/área vinculado a uma filial ativa (ADMINISTRADOR)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateDepartamentoRequest" }
+      responses:
+        "201": { description: Departamento criado }
+        "409": { description: Nome duplicado na filial }
+        "422": { description: Erro de validação }
+
+  /api/v1/departamentos/{id}:
+    get:
+      tags: [Departamentos]
+      summary: Consulta departamento por ID
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Detalhes do departamento }
+    patch:
+      tags: [Departamentos]
+      summary: Atualiza departamento (ADMINISTRADOR)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateDepartamentoRequest" }
+      responses:
+        "200": { description: Departamento atualizado }
+    delete:
+      tags: [Departamentos]
+      summary: Inativa logicamente departamento sem instrumentos ativos (ADMINISTRADOR)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Departamento inativado }
+        "409": { description: Existem instrumentos ativos vinculados }
+
+  /api/v1/terceirizadas:
+    get:
+      tags: [Terceirizadas]
+      summary: Lista empresas terceirizadas credenciadas
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: ativo, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200": { description: Lista paginada de terceirizadas }
+    post:
+      tags: [Terceirizadas]
+      summary: Cadastra empresa terceirizada (ADMINISTRADOR)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTerceirizadaRequest" }
+      responses:
+        "201": { description: Empresa criada }
+        "409": { description: CNPJ duplicado }
+
+  /api/v1/terceirizadas/{id}:
+    get:
+      tags: [Terceirizadas]
+      summary: Consulta empresa terceirizada por ID
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Detalhes da empresa terceirizada }
+    patch:
+      tags: [Terceirizadas]
+      summary: Atualiza empresa terceirizada (ADMINISTRADOR)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTerceirizadaRequest" }
+      responses:
+        "200": { description: Empresa atualizada }
+    delete:
+      tags: [Terceirizadas]
+      summary: Inativa logicamente empresa terceirizada sem instrumentos ativos vinculados
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Empresa inativada }
+        "409": { description: Existem instrumentos ativos vinculados }
+
+  /api/v1/instrumentos:
+    get:
+      tags: [Instrumentos]
+      summary: Lista paginada de instrumentos com filtros avançados
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: filialId, in: query, schema: { type: string, format: uuid } }
+        - { name: departamentoId, in: query, schema: { type: string, format: uuid } }
+        - { name: terceirizadaPadraoId, in: query, schema: { type: string, format: uuid } }
+        - { name: classificacao, in: query, schema: { $ref: "#/components/schemas/ClassificacaoInstrumento" } }
+        - { name: equipamentoCritico, in: query, schema: { type: boolean } }
+        - { name: frequencia, in: query, schema: { $ref: "#/components/schemas/FrequenciaCalibracao" } }
+        - { name: agendamentoAutomatico, in: query, schema: { type: boolean } }
+        - { name: ativo, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200": { description: Página de instrumentos }
+    post:
+      tags: [Instrumentos]
+      summary: Cadastra instrumento de medição (ADMINISTRADOR ou INSTRUMENTADOR da filial)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInstrumentoRequest" }
+      responses:
+        "201": { description: Instrumento criado }
+        "409": { description: TAG duplicada na filial }
+        "422": { description: Erro de validação ou intervalo/periodicidade inválidos }
+
+  /api/v1/instrumentos/{id}:
+    get:
+      tags: [Instrumentos]
+      summary: Consulta instrumento por ID
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Detalhes do instrumento }
+    patch:
+      tags: [Instrumentos]
+      summary: Atualiza instrumento (ADMINISTRADOR ou INSTRUMENTADOR da filial)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateInstrumentoRequest" }
+      responses:
+        "200": { description: Instrumento atualizado }
+    delete:
+      tags: [Instrumentos]
+      summary: Inativa logicamente instrumento (somente ADMINISTRADOR)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Instrumento inativado }
+
+  /api/v1/parametros:
+    get:
+      tags: [Parametros]
+      summary: Lista parâmetros operacionais resolvidos (precedência filial -> global)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: filialId, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Lista de parâmetros resolvidos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ParametroResolvedResponse" }
+
+  /api/v1/parametros/{chave}:
+    put:
+      tags: [Parametros]
+      summary: Define ou atualiza valor global ou por filial de um parâmetro (ADMINISTRADOR)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: chave, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpsertParametroValorRequest" }
+      responses:
+        "200":
+          description: Parâmetro atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParametroResolvedResponse" }
+        "422": { description: Valor incompatível com TipoValor ou valores permitidos }

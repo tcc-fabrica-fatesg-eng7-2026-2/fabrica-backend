@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fabrica.local/schemas/equipment.events/v1.json",
+  "title": "EquipmentDomainEvent",
+  "description": "Contrato de eventos assíncronos publicados pelo equipment-service nos tópicos equipment.instrument.events, equipment.department.events, equipment.vendor.events e equipment.tenant.events.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "occurredAt",
+    "correlationId",
+    "schemaVersion",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "InstrumentCreated",
+        "InstrumentUpdated",
+        "InstrumentDeactivated",
+        "DepartmentCreated",
+        "DepartmentUpdated",
+        "DepartmentDeactivated",
+        "VendorCreated",
+        "VendorUpdated",
+        "VendorDeactivated",
+        "TenantCreated",
+        "TenantUpdated",
+        "TenantDeactivated"
+      ]
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlationId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "payload": {
+      "type": "object",
+      "required": ["id", "ativo", "updatedAt"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "filialId": { "type": ["string", "null"], "format": "uuid" },
+        "departamentoId": { "type": ["string", "null"], "format": "uuid" },
+        "departamentoNome": { "type": ["string", "null"] },
+        "terceirizadaPadraoId": { "type": ["string", "null"], "format": "uuid" },
+        "tag": { "type": ["string", "null"] },
+        "nome": { "type": ["string", "null"] },
+        "cnpj": { "type": ["string", "null"] },
+        "codigoExterno": { "type": ["string", "null"] },
+        "localizacao": { "type": ["string", "null"] },
+        "unidadeMedida": { "type": ["string", "null"] },
+        "classificacao": { "type": ["string", "null"] },
+        "equipamentoCritico": { "type": ["boolean", "null"] },
+        "frequencia": { "type": ["string", "null"] },
+        "periodicidadeDias": { "type": ["integer", "null"] },
+        "agendamentoAutomatico": { "type": ["boolean", "null"] },
+        "ativo": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

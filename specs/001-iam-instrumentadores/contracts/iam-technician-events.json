@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fabrica.local/schemas/iam.technician.events/v1.json",
+  "title": "IamTechnicianEvent",
+  "description": "Contrato de eventos assíncronos publicados pelo iam-service no tópico Kafka 'iam.technician.events'. Nunca deve incluir senha ou senhaHash.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "occurredAt",
+    "correlationId",
+    "schemaVersion",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Identificador único do evento para idempotência no consumidor"
+    },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "TechnicianCreated",
+        "TechnicianUpdated",
+        "TechnicianDeactivated"
+      ]
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp UTC ISO-8601 da ocorrência"
+    },
+    "correlationId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identificador de correlação da requisição/fluxo"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "nome",
+        "matricula",
+        "email",
+        "login",
+        "role",
+        "filialId",
+        "ativo",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "nome": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "matricula": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "telefone": {
+          "type": ["string", "null"]
+        },
+        "login": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["ADMINISTRADOR", "INSTRUMENTADOR"]
+        },
+        "filialId": {
+          "type": "string"
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

@@ -1,17 +1,51 @@
 server:
-  port: 8082
+  port: ${SERVER_PORT:8082}
+
 spring:
   application:
     name: equipment-service
   datasource:
-    url: jdbc:h2:mem:equipmentdb
-    username: sa
-    password: 
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/equipment_db}
+    username: ${DB_USER:fabrica}
+    password: ${DB_PASSWORD:fabrica}
+    driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
       ddl-auto: update
+    open-in-view: false
   kafka:
-    producer:
-      bootstrap-servers: localhost:9092
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+
+equipment:
+  kafka:
+    enabled: ${EQUIPMENT_KAFKA_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  tracing:
+    enabled: ${OTEL_TRACING_ENABLED:true}
+    sampling:
+      probability: ${OTEL_TRACING_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    metrics:
+      export:
+        enabled: ${OTEL_METRICS_ENABLED:true}
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: ${OTEL_METRICS_STEP:15s}
+    logging:
+      enabled: ${OTEL_LOGGING_ENABLED:true}
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  metrics:
+    tags:
+      service.name: ${spring.application.name}
+      service.namespace: fabrica-backend
+      service.version: 0.1.0-SNAPSHOT
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:dev}

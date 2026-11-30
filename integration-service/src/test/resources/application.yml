@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: integration-service
+  datasource:
+    url: jdbc:h2:mem:integrationdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${spring.embedded.kafka.brokers:localhost:9092}
+    listener:
+      auto-startup: false
+    consumer:
+      group-id: integration-service-test
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+jwt:
+  secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+
+integration:
+  kafka:
+    enabled: false
+  polling:
+    enabled: false
+  metrika:
+    base-url: http://localhost:18999/api/v1
+    username: 667de2b4
+    password: calibre123
+    default-client-id: 1213
+    default-tipo-equipamento-id: 815
+    default-fabricante-id: 74
+    classificacao-padrao: 30
+    max-retries: 3
+    retry-delay-ms: 10
+    connect-timeout-ms: 1000
+    read-timeout-ms: 2000
+
+management:
+  tracing:
+    enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+    logging:
+      enabled: false

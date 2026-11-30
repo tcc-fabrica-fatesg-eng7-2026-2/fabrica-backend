@@ -1,68 +1,42 @@
 package com.fabrica.iam.controller;
 
-import com.fabrica.iam.domain.Usuario;
 import com.fabrica.iam.dto.AuthResponse;
+import com.fabrica.iam.dto.InstrumentadorResponse;
 import com.fabrica.iam.dto.LoginRequest;
 import com.fabrica.iam.dto.RefreshTokenRequest;
-import com.fabrica.iam.repository.UsuarioRepository;
-import com.fabrica.iam.security.JwtService;
-import org.springframework.http.HttpStatus;
+import com.fabrica.iam.security.AuthenticatedActor;
+import com.fabrica.iam.service.AuthService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.Optional;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping("/api/v1/auth")
 public class AuthController {
 
-    private final UsuarioRepository usuarioRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
+    private final AuthService authService;
 
-    public AuthController(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
-        this.usuarioRepository = usuarioRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
+    public AuthController(AuthService authService) {
+        this.authService = authService;
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequest request) {
-        Optional<Usuario> usuarioOpt = usuarioRepository.findByLogin(request.getLogin());
-        
-        if (usuarioOpt.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Usuário não encontrado");
-        }
-        
-        Usuario usuario = usuarioOpt.get();
-        if (!passwordEncoder.matches(request.getSenha(), usuario.getSenhaHash())) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Senha inválida");
-        }
-
-        String token = jwtService.generateToken(usuario);
-        String refreshToken = jwtService.generateRefreshToken(usuario);
-
-        return ResponseEntity.ok(new AuthResponse(token, refreshToken));
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(authService.login(request));
     }
 
     @PostMapping("/refresh")
-    public ResponseEntity<?> refresh(@RequestBody RefreshTokenRequest request) {
-        try {
-            String login = jwtService.extractLogin(request.getRefreshToken());
-            Optional<Usuario> usuarioOpt = usuarioRepository.findByLogin(login);
-            
-            if (usuarioOpt.isEmpty() || !jwtService.isTokenValid(request.getRefreshToken(), login)) {
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Refresh token inválido");
-            }
-            
-            Usuario usuario = usuarioOpt.get();
-            String newToken = jwtService.generateToken(usuario);
-            String newRefreshToken = jwtService.generateRefreshToken(usuario);
-            
-            return ResponseEntity.ok(new AuthResponse(newToken, newRefreshToken));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Token expirado ou mal formatado");
-        }
+    public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(authService.refresh(request));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<InstrumentadorResponse> me(@AuthenticationPrincipal AuthenticatedActor actor) {
+        return ResponseEntity.ok(authService.getCurrentUser(actor));
     }
 }
