@@ -2,9 +2,12 @@ package com.fabrica.equipment.repository;
 
 import com.fabrica.equipment.domain.ParametroListaValores;
 import org.springframework.data.jpa.repository.JpaRepository;
-import java.util.UUID;
-import java.util.List;
+import org.springframework.stereotype.Repository;
 
+import java.util.List;
+import java.util.UUID;
+
+@Repository
 public interface ParametroListaValoresRepository extends JpaRepository<ParametroListaValores, UUID> {
-    List<ParametroListaValores> findByParametroIdParametro(String idParametro);
+    List<ParametroListaValores> findByParametro_Chave(String chave);
 }
