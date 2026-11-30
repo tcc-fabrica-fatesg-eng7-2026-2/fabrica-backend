@@ -1,0 +1,331 @@
+openapi: 3.1.0
+info:
+  title: Fabrica Backend — Contratos REST Spec 007 (Gateway, PDF Proxy, Importação e Notificações)
+  version: 1.0.0
+  description: >
+    Novos endpoints e alterações contratuais da Spec 007: proxy autenticado de PDF de certificado,
+    importação em lote AN-NR-MAN-1001, gerenciamento de notificações/canais e mapa de rotas do API Gateway.
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway (ponto único de entrada)
+
+paths:
+  /api/v1/integracoes/{agendamentoId}/certificado/pdf:
+    get:
+      summary: Proxy autenticado para download do PDF do certificado na terceirizada (Metrika)
+      tags: [Integration]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: agendamentoId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: PDF do certificado metrológico
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename="certificado-2026-09994.pdf"
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '404':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+        '502':
+          $ref: '#/components/responses/ProblemError'
+
+  /api/v1/certificados/{id}/validar:
+    post:
+      summary: Validar certificado metrológico (com opção reagendarCorretiva em caso de REPROVADO)
+      tags: [Scheduling]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statusValidacao]
+              properties:
+                statusValidacao:
+                  type: string
+                  enum: [APROVADO, REPROVADO]
+                erroMaximoEncontrado:
+                  type: number
+                pontoMaiorErro:
+                  type: number
+                erro:
+                  type: number
+                erroMaximoAceitavel:
+                  type: number
+                unidadeMedida:
+                  type: string
+                requerCorrecao:
+                  type: boolean
+                reagendarCorretiva:
+                  type: boolean
+                  description: Quando statusValidacao=REPROVADO e true, cria novo agendamento PENDENTE_APROVACAO
+                observacao:
+                  type: string
+      responses:
+        '200':
+          description: Certificado validado (dataProximaCalibracao avança apenas se APROVADO)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  statusValidacao: { type: string }
+                  downloadPdfPath: { type: string }
+                  agendamentoCorretivoId: { type: string, format: uuid, nullable: true }
+
+  /api/v1/instrumentos/importacao:
+    post:
+      summary: Importação em lote de instrumentos da planilha AN-NR-MAN-1001 (.xlsx ou .csv)
+      tags: [Equipment]
+      security:
+        - bearerAuth: []
+      description: Requer perfil ADMINISTRADOR.
+      parameters:
+        - name: filialId
+          in: query
+          required: false
+          description: Obrigatório para administrador global; inferido automaticamente para admin local.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Relatório consolidado da importação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalLidas: { type: integer }
+                  criados: { type: integer }
+                  atualizados: { type: integer }
+                  ignorados: { type: integer }
+                  erros:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        aba: { type: string }
+                        linha: { type: integer }
+                        tag: { type: string, nullable: true }
+                        motivo: { type: string }
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /api/v1/notificacoes:
+    get:
+      summary: Listar histórico paginado de notificações da filial
+      tags: [Notifications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: filialId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: canal
+          in: query
+          schema: { type: string, enum: [EMAIL, WEBHOOK] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [PENDENTE, ENVIADA, FALHA] }
+        - name: tipoEvento
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Página no envelope unificado {data, meta}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse'
+
+  /api/v1/notificacoes/{id}/reenviar:
+    post:
+      summary: Reenviar uma notificação com status FALHA (somente ADMINISTRADOR)
+      tags: [Notifications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Resultado da nova tentativa de envio
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '404':
+          $ref: '#/components/responses/ProblemError'
+
+  /api/v1/canais-notificacao:
+    get:
+      summary: Listar canais externos (Webhook / E-mail extra) configurados por filial
+      tags: [Notifications]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lista paginada {data, meta} com segredo mascarado
+    post:
+      summary: Cadastrar canal externo de notificação (somente ADMINISTRADOR)
+      tags: [Notifications]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filialId, tipo, nome, destino]
+              properties:
+                filialId: { type: string, format: uuid }
+                tipo: { type: string, enum: [WEBHOOK, EMAIL_EXTRA] }
+                nome: { type: string }
+                destino: { type: string }
+                segredoHeader: { type: string, nullable: true }
+                eventosHabilitados: { type: string, default: ALL }
+      responses:
+        '201':
+          description: Canal criado (com segredo mascarado na resposta)
+
+  /api/v1/canais-notificacao/{id}:
+    patch:
+      summary: Atualizar canal de notificação (somente ADMINISTRADOR)
+      tags: [Notifications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Canal atualizado
+    delete:
+      summary: Inativar canal de notificação (soft delete, somente ADMINISTRADOR)
+      tags: [Notifications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Canal inativado
+
+  /api/v1/health:
+    get:
+      summary: Health check do API Gateway (8080) ou de cada microserviço
+      tags: [Gateway]
+      responses:
+        '200':
+          description: Serviço operacional
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    PageResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { type: object }
+        meta:
+          type: object
+          required: [page, size, totalElements, totalPages]
+          properties:
+            page: { type: integer }
+            size: { type: integer }
+            totalElements: { type: integer }
+            totalPages: { type: integer }
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        timestamp: { type: string, format: date-time }
+  responses:
+    ProblemError:
+      description: Erro padronizado RFC 7807
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+x-gateway-routes:
+  - id: iam-service
+    predicates: [Path=/api/v1/auth/**, Path=/api/v1/instrumentadores/**]
+    uri: ${IAM_SERVICE_URL:http://localhost:8081}
+  - id: equipment-service
+    predicates: [Path=/api/v1/filiais/**, Path=/api/v1/departamentos/**, Path=/api/v1/terceirizadas/**, Path=/api/v1/instrumentos/**, Path=/api/v1/parametros/**]
+    uri: ${EQUIPMENT_SERVICE_URL:http://localhost:8082}
+  - id: scheduling-service
+    predicates: [Path=/api/v1/painel/**, Path=/api/v1/monitoramento/**, Path=/api/v1/agendamentos/**, Path=/api/v1/certificados/**]
+    uri: ${SCHEDULING_SERVICE_URL:http://localhost:8083}
+  - id: integration-service
+    predicates: [Path=/api/v1/integracoes/**]
+    uri: ${INTEGRATION_SERVICE_URL:http://localhost:8084}
+  - id: notification-service
+    predicates: [Path=/api/v1/notificacoes/**, Path=/api/v1/canais-notificacao/**]
+    uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}

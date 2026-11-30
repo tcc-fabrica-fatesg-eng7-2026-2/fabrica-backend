@@ -20,12 +20,13 @@ jobs:
           java-version: "21"
           cache: maven
 
-      - name: Run full monorepo test suite (5 modules)
+      - name: Run full monorepo test suite (7 modules)
         run: mvn test -B
 
-      - name: Validate Docker Compose configurations (base, dev and prod)
+      - name: Validate Docker Compose configurations (base, stack, dev and prod)
         run: |
           docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.stack.yml config -q
           docker compose -f docker-compose.observability.dev.yml config -q
           (! docker compose -f docker-compose.observability.prod.yml config -q 2>/dev/null)
           GRAFANA_ADMIN_USER=ci_ops GRAFANA_ADMIN_PASSWORD=CiStrongPassword123! \

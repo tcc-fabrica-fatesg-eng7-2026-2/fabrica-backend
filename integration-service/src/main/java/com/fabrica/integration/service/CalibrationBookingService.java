@@ -8,6 +8,9 @@ import com.fabrica.integration.domain.LogIntegracao;
 import com.fabrica.integration.domain.MapeamentoEquipamentoExterno;
 import com.fabrica.integration.domain.StatusIntegracao;
 import com.fabrica.integration.domain.TipoOperacaoIntegracao;
+import com.fabrica.integration.exception.AccessScopeDeniedException;
+import com.fabrica.integration.exception.CertificateNotAvailableException;
+import com.fabrica.integration.exception.ResourceNotFoundException;
 import com.fabrica.integration.messaging.IntegrationEnvelope;
 import com.fabrica.integration.messaging.IntegrationMessage;
 import com.fabrica.integration.messaging.IntegrationTopic;
@@ -15,6 +18,7 @@ import com.fabrica.integration.repository.EventoProcessadoRepository;
 import com.fabrica.integration.repository.IntegracaoCalibracaoRepository;
 import com.fabrica.integration.repository.LogIntegracaoRepository;
 import com.fabrica.integration.repository.MapeamentoEquipamentoExternoRepository;
+import com.fabrica.integration.security.AuthenticatedActor;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -183,6 +187,93 @@ public class CalibrationBookingService {
         }
 
         markEventProcessed(eventId, "BookExternalCalibrationCommand");
+    }
+
+    public record CertificatePdfDownload(byte[] content, String filename) {
+    }
+
+    @Transactional
+    public CertificatePdfDownload downloadCertificatePdf(UUID agendamentoId, AuthenticatedActor actor) {
+        IntegracaoCalibracao integracao = integracaoRepository.findByAgendamentoId(agendamentoId)
+            .orElseThrow(() -> new ResourceNotFoundException("Integração de calibração não encontrada para o agendamento informado."));
+        if (!actor.canAccessFilial(integracao.getFilialId())) {
+            throw new AccessScopeDeniedException("Download de certificado fora da filial autorizada.");
+        }
+        if (integracao.getExternalCalibrationId() == null || integracao.getExternalCalibrationId().isBlank()
+            || integracao.getStatus() != StatusIntegracao.CERTIFICADO_COLETADO) {
+            throw new CertificateNotAvailableException("Certificado PDF ainda não disponível para este agendamento.");
+        }
+
+        byte[] content = metrikaApiClient.downloadCertificatePdf(integracao.getExternalCalibrationId());
+        String certNumber = integracao.getNumeroCertificadoColetado() != null && !integracao.getNumeroCertificadoColetado().isBlank()
+            ? integracao.getNumeroCertificadoColetado()
+            : integracao.getExternalCalibrationId();
+        String safeFile = "certificado-" + certNumber.replaceAll("[^a-zA-Z0-9._-]", "_") + ".pdf";
+
+        recordLog(
+            integracao.getFilialId(),
+            agendamentoId,
+            TipoOperacaoIntegracao.PDF_DOWNLOADED,
+            true,
+            200,
+            "Download autenticado do PDF do certificado (" + safeFile + ") realizado via proxy."
+        );
+        return new CertificatePdfDownload(content, safeFile);
+    }
+
+    @Transactional
+    public void handleCancelCommand(UUID eventId, String correlationId, JsonNode payload) {
+        if (eventId != null && eventoProcessadoRepository.existsById(eventId)) {
+            return;
+        }
+
+        UUID agendamentoId = UUID.fromString(payload.get("agendamentoId").asText());
+        UUID filialId = UUID.fromString(payload.get("filialId").asText());
+        UUID instrumentoId = UUID.fromString(payload.get("instrumentoId").asText());
+        String motivo = textOrDefault(payload, "motivo", "Cancelado pelo agendamento interno.");
+        String payloadExtId = textOrNull(payload, "externalCalibrationId");
+
+        Optional<IntegracaoCalibracao> existingOpt = integracaoRepository.findByAgendamentoId(agendamentoId);
+        if (existingOpt.isPresent() && existingOpt.get().getStatus() == StatusIntegracao.CANCELADA) {
+            markEventProcessed(eventId, "CancelExternalCalibrationCommand");
+            return;
+        }
+
+        String extCalId = existingOpt.map(IntegracaoCalibracao::getExternalCalibrationId).orElse(payloadExtId);
+        if (extCalId != null && !extCalId.isBlank()) {
+            metrikaApiClient.cancelCalibration(extCalId);
+        }
+
+        if (existingOpt.isPresent()) {
+            IntegracaoCalibracao integracao = existingOpt.get();
+            integracao.setStatus(StatusIntegracao.CANCELADA);
+            integracao.setUltimoErro(null);
+            integracaoRepository.saveAndFlush(integracao);
+        }
+
+        recordLog(
+            filialId,
+            agendamentoId,
+            TipoOperacaoIntegracao.BOOKING_CANCELLED,
+            true,
+            204,
+            "Calibração externa cancelada (externalCalibrationId=" + extCalId + "): " + motivo
+        );
+
+        Map<String, Object> outPayload = new LinkedHashMap<>();
+        outPayload.put("agendamentoId", agendamentoId);
+        outPayload.put("filialId", filialId);
+        outPayload.put("instrumentoId", instrumentoId);
+        outPayload.put("externalCalibrationId", extCalId);
+        outPayload.put("motivo", motivo);
+
+        eventPublisher.publishEvent(new IntegrationMessage(
+            IntegrationTopic.INTEGRATION_EVENTS,
+            agendamentoId.toString(),
+            IntegrationEnvelope.of("BookingCancelled", correlationId, outPayload)
+        ));
+
+        markEventProcessed(eventId, "CancelExternalCalibrationCommand");
     }
 
     private String resolveExternalEquipment(

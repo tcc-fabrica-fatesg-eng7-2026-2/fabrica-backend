@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fabrica.local/schemas/spec007-events.json",
+  "title": "Fabrica Backend — Contratos de Eventos Kafka (Spec 007)",
+  "description": "Novos eventos e extensões de contrato Kafka da Spec 007 (CancelExternalCalibrationCommand, BookingCancelled, ParameterUpdated, CalibrationDueDetected e cronograma inicial em InstrumentCreated/Updated).",
+  "type": "object",
+  "required": ["eventId", "eventType", "occurredAt", "correlationId", "schemaVersion", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "CancelExternalCalibrationCommand",
+        "BookingCancelled",
+        "ParameterUpdated",
+        "CalibrationDueDetected"
+      ]
+    },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "payload": { "type": "object" }
+  },
+  "$defs": {
+    "CancelExternalCalibrationCommand": {
+      "description": "Tópico: scheduling.calibration.commands | Produtor: scheduling-service (Outbox) | Consumidor: integration-service",
+      "type": "object",
+      "required": ["agendamentoId", "filialId", "instrumentoId", "motivo"],
+      "properties": {
+        "agendamentoId": { "type": "string", "format": "uuid" },
+        "filialId": { "type": "string", "format": "uuid" },
+        "instrumentoId": { "type": "string", "format": "uuid" },
+        "externalCalibrationId": { "type": ["string", "null"] },
+        "motivo": { "type": "string" }
+      }
+    },
+    "BookingCancelled": {
+      "description": "Tópico: integration.calibration.events | Produtor: integration-service (Outbox) | Consumidor: notification-service",
+      "type": "object",
+      "required": ["agendamentoId", "filialId", "instrumentoId", "motivo"],
+      "properties": {
+        "agendamentoId": { "type": "string", "format": "uuid" },
+        "filialId": { "type": "string", "format": "uuid" },
+        "instrumentoId": { "type": "string", "format": "uuid" },
+        "externalCalibrationId": { "type": ["string", "null"] },
+        "motivo": { "type": "string" }
+      }
+    },
+    "ParameterUpdated": {
+      "description": "Tópico: equipment.parameter.events | Produtor: equipment-service | Consumidor: scheduling-service",
+      "type": "object",
+      "required": ["chave", "filialId", "valor", "updatedAt"],
+      "properties": {
+        "chave": { "type": "string" },
+        "filialId": { "type": "string", "description": "UUID da filial ou 'GLOBAL'" },
+        "valor": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "CalibrationDueDetected": {
+      "description": "Tópico: scheduling.calibration.events | Produtor: scheduling-service (Outbox) | Consumidor: notification-service",
+      "type": "object",
+      "required": ["agendamentoId", "filialId", "instrumentoId", "instrumentoTag", "status", "dataPrevista"],
+      "properties": {
+        "agendamentoId": { "type": "string", "format": "uuid" },
+        "filialId": { "type": "string", "format": "uuid" },
+        "instrumentoId": { "type": "string", "format": "uuid" },
+        "instrumentoTag": { "type": "string" },
+        "instrumentoNome": { "type": ["string", "null"] },
+        "status": { "type": "string", "enum": ["SOLICITACAO_ENVIADA", "PENDENTE_APROVACAO"] },
+        "dataPrevista": { "type": "string", "format": "date" },
+        "observacao": { "type": ["string", "null"] }
+      }
+    },
+    "InstrumentImportedOptionalFields": {
+      "description": "Extensão retrocompatível nos eventos InstrumentCreated / InstrumentUpdated (equipment.instrument.events)",
+      "type": "object",
+      "properties": {
+        "dataUltimaCalibracao": { "type": ["string", "null"], "format": "date" },
+        "dataProximaCalibracao": { "type": ["string", "null"], "format": "date" },
+        "ultimoNumeroCertificado": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

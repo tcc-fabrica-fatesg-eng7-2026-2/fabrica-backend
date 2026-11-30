@@ -6,6 +6,7 @@ import com.fabrica.scheduling.domain.InstrumentadorSnapshot;
 import com.fabrica.scheduling.domain.InstrumentoSnapshot;
 import com.fabrica.scheduling.domain.StatusAgendamento;
 import com.fabrica.scheduling.domain.StatusValidacaoCertificado;
+import com.fabrica.scheduling.domain.TipoOrigemAgendamento;
 import com.fabrica.scheduling.dto.CertificadoResponse;
 import com.fabrica.scheduling.dto.PageResponse;
 import com.fabrica.scheduling.dto.ValidarCertificadoRequest;
@@ -31,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -168,13 +170,43 @@ public class CertificadoService {
         }
 
         InstrumentoSnapshot snap = instrumentoRepository.findById(savedCert.getInstrumentoId()).orElse(null);
+        UUID agendamentoCorretivoId = null;
+
+        if (savedCert.getStatusValidacao() == StatusValidacaoCertificado.APROVADO && snap != null) {
+            int periodicidade = snap.getPeriodicidadeDias() != null ? snap.getPeriodicidadeDias() : 365;
+            LocalDate calDate = savedCert.getDataCalibracao();
+            if (calDate != null) {
+                snap.setDataUltimaCalibracao(calDate);
+                snap.setDataProximaCalibracao(calDate.plusDays(periodicidade));
+            }
+            snap.setUltimoNumeroCertificado(savedCert.getNumeroCertificado());
+            snap.setUpdatedAt(Instant.now());
+            snap = instrumentoRepository.saveAndFlush(snap);
+        } else if (savedCert.getStatusValidacao() == StatusValidacaoCertificado.REPROVADO
+            && Boolean.TRUE.equals(request.reagendarCorretiva())) {
+            boolean alreadyOpen = agendamentoRepository.existsByInstrumentoIdAndStatusNotIn(
+                savedCert.getInstrumentoId(), AgendamentoService.TERMINAL_STATUSES
+            );
+            if (!alreadyOpen) {
+                AgendamentoCalibracao corretivo = new AgendamentoCalibracao();
+                corretivo.setFilialId(savedCert.getFilialId());
+                corretivo.setInstrumentoId(savedCert.getInstrumentoId());
+                corretivo.setTerceirizadaId(snap != null ? snap.getTerceirizadaPadraoId() : null);
+                corretivo.setTipoOrigem(TipoOrigemAgendamento.MANUAL);
+                corretivo.setStatus(StatusAgendamento.PENDENTE_APROVACAO);
+                corretivo.setDataPrevista(LocalDate.now());
+                corretivo.setObservacao("Reagendamento corretivo após reprovação do certificado " + savedCert.getNumeroCertificado() + ".");
+                agendamentoCorretivoId = agendamentoRepository.saveAndFlush(corretivo).getId();
+            }
+        }
+
         publishConcludedEvent(savedCert, snap);
         meterRegistry.counter(
             "fabrica.calibration.certificates.validated",
             "decision", savedCert.getStatusValidacao().name()
         ).increment();
 
-        return toResponse(savedCert);
+        return CertificadoResponse.from(savedCert, snap != null ? snap.getTag() : null, agendamentoCorretivoId);
     }
 
     private void publishConcludedEvent(CertificadoCalibracao cert, InstrumentoSnapshot snap) {

@@ -43,6 +43,12 @@ public class CqrsSnapshotConsumer {
         syncService.handleTechnicianEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
     }
 
+    @KafkaListener(topics = "equipment.parameter.events")
+    public void onParameterEvent(String rawMessage) throws Exception {
+        JsonNode root = objectMapper.readTree(rawMessage);
+        syncService.handleParameterEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
+    }
+
     private UUID extractEventId(JsonNode root) {
         return root.has("eventId") && !root.get("eventId").isNull()
             ? UUID.fromString(root.get("eventId").asText())

@@ -222,9 +222,32 @@ public class AgendamentoService {
             throw new BusinessRuleViolationException("Não é possível cancelar um agendamento já " + ag.getStatus() + ".");
         }
 
+        StatusAgendamento previousStatus = ag.getStatus();
+        String motivo = request.motivo().trim();
         ag.setStatus(StatusAgendamento.CANCELADO);
-        ag.setMotivoCancelamento(request.motivo().trim());
-        return toResponse(repository.saveAndFlush(ag));
+        ag.setMotivoCancelamento(motivo);
+        AgendamentoCalibracao saved = repository.saveAndFlush(ag);
+
+        if (previousStatus == StatusAgendamento.SOLICITACAO_ENVIADA
+            || previousStatus == StatusAgendamento.AGENDADO_TERCEIRIZADA) {
+            publishCancelCommand(saved, motivo);
+        }
+        return toResponse(saved);
+    }
+
+    private void publishCancelCommand(AgendamentoCalibracao ag, String motivo) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("agendamentoId", ag.getId());
+        payload.put("filialId", ag.getFilialId());
+        payload.put("instrumentoId", ag.getInstrumentoId());
+        payload.put("externalCalibrationId", ag.getExternalCalibrationId());
+        payload.put("motivo", motivo);
+
+        eventPublisher.publishEvent(new SagaMessage(
+            SchedulingTopic.CALIBRATION_COMMANDS,
+            ag.getId().toString(),
+            SagaEnvelope.of("CancelExternalCalibrationCommand", payload)
+        ));
     }
 
     @Transactional

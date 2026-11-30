@@ -47,6 +47,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/v1/health").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/instrumentos/importacao").hasRole("ADMINISTRADOR")
                 .anyRequest().authenticated()
             )
             .exceptionHandling(ex -> ex

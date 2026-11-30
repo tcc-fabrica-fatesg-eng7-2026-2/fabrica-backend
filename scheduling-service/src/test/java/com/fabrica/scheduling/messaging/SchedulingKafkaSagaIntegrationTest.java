@@ -56,6 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "equipment.instrument.events",
     "equipment.department.events",
     "equipment.vendor.events",
+    "equipment.parameter.events",
     "iam.technician.events",
     "integration.calibration.events",
     "scheduling.calibration.commands",
@@ -213,10 +214,10 @@ class SchedulingKafkaSagaIntegrationTest {
             assertEquals("2026-09994", cert.getNumeroCertificado());
             assertEquals("2025-00001", cert.getNumeroCertificadoAnterior());
 
-            InstrumentoSnapshot updatedSnap = instrumentoRepository.findById(instId).orElseThrow();
-            assertEquals(calDate.plusDays(365), updatedSnap.getDataProximaCalibracao());
+            InstrumentoSnapshot snapBeforeApproval = instrumentoRepository.findById(instId).orElseThrow();
+            assertNull(snapBeforeApproval.getDataProximaCalibracao(), "Data próxima calibração só avança após validação APROVADO");
 
-            // 5. Validar certificado -> CalibrationConcluded publicado em scheduling.calibration.events
+            // 5. Validar certificado -> avança dataProximaCalibracao e publica CalibrationConcluded
             mockMvc.perform(post("/api/v1/certificados/" + cert.getId() + "/validar")
                     .header("Authorization", "Bearer " + token)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -226,6 +227,9 @@ class SchedulingKafkaSagaIntegrationTest {
                         "requerCorrecao", false
                     ))))
                 .andExpect(status().isOk());
+
+            InstrumentoSnapshot updatedSnap = instrumentoRepository.findById(instId).orElseThrow();
+            assertEquals(calDate.plusDays(365), updatedSnap.getDataProximaCalibracao());
 
             JsonNode concluded = pollForEvent(consumer, "scheduling.calibration.events", "CalibrationConcluded", 8000L);
             assertNotNull(concluded, "CalibrationConcluded deve ser publicado");
