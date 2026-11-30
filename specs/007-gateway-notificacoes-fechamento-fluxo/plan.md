@@ -32,14 +32,14 @@ Fechar os 5 itens práticos identificados na auditoria de completude funcional (
 | Princípio da Constitution | Avaliação | Evidência / Mecanismo |
 |---|---|---|
 | **I. Spec-First Obrigatório (SDD)** | PASS | `spec.md`, `checklists/requirements.md`, `research.md`, `data-model.md`, `contracts/spec007-openapi.yaml`, `contracts/spec007-events.json`, `quickstart.md` e `plan.md` produzidos antes do código. |
-| **II. Bounded Context & Database-per-Service** | ⚠️ **EMENDA `v1.1.0` PROPOSTA** | A `Constitution v1.0.0` listava explicitamente 4 microserviços. A adição de `api-gateway` (borda stateless sem banco) e `notification-service` (5º Bounded Context com banco isolado `notification_db`) preserva 100% do isolamento, requerendo aprovação explícita da emenda `MINOR` (`v1.0.0 → v1.1.0`) conforme seção *Governance* + `ADR-007`. |
+| **II. Bounded Context & Database-per-Service** | PASS (`Constitution v1.1.0`) | Emenda `MINOR` (`v1.0.0 → v1.1.0`) aprovada junto com `ADR-007`: `api-gateway` (borda stateless sem banco) e `notification-service` (5º Bounded Context com `notification_db` isolado) mantêm 100% do isolamento Database-per-Service. |
 | **III. Contratos Explícitos & RFC 7807** | PASS | Todos os novos endpoints (`/certificado/pdf`, `/importacao`, `/notificacoes`, `/canais-notificacao`) e erros de borda do Gateway (`401`, `429`, `503`) padronizados em OpenAPI 3.1 + `application/problem+json`; novos eventos Kafka formalizados em `spec007-events.json`. |
 | **IV. Test-First (TDD)** | PASS | Suítes TDD dedicadas para cada US (proxy PDF, cancelamento externo, regra `APROVADO`/`REPROVADO`, parâmetro dinâmico, importação `.xlsx`/`.csv`, `api-gateway` e `notification-service`). |
 | **V. Segurança, RBAC & Multi-Tenancy** | PASS | Isolamento `filialId` no proxy PDF e notificações; `ADMINISTRADOR` em importação, canais e reenvio; pré-validação JWT + rate limit no Gateway; mascaramento de segredos SMTP/Webhook; `application-prod.yml` *fail-fast* e Dockerfiles non-root nos novos módulos. |
 | **VI. Resiliência & ACL Externa** | PASS | Download PDF e cancelamento no Metrika encapsulados exclusivamente no `integration-service` (reauth `401` + retry + idempotência); notificações 100% desacopladas via Kafka + DLT sem bloquear a Saga. |
 | **VII. Rastreabilidade Acadêmica (TCC)** | PASS | `ADR-007` criado em `tcc1/Documentos auxiliares/03-registro-decisoes-adrs/` e atualização contínua de `01-diario-de-bordo-sdd.md` e `04-metricas-consumo-e-qualidade.md`. |
 
-**Resultado do Gate:** **CONDICIONALMENTE APROVADO** — sujeito à aprovação humana da **Spec `007`** e da **emenda `Constitution v1.1.0`** (`ADR-007`) antes de iniciar `/speckit-tasks` e `/speckit-implement`.
+**Resultado do Gate:** **APROVADO** — 7/7 princípios da `Constitution v1.1.0` validados integralmente (emenda `v1.1.0` + `ADR-007` aprovados em revisão humana).
 
 ## Project Structure
 

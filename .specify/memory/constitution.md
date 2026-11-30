@@ -8,7 +8,7 @@ Nenhuma funcionalidade, contrato, migração ou refatoração de código de prod
 *Rationale*: Este repositório é o objeto empírico de estudo do TCC sobre a eficácia do Specification-Driven Development (SDD); manter a especificação como fonte primária de verdade é condição essencial para mensurar previsibilidade, redução de ambiguidades e retrabalho.
 
 ### II. Isolamento por Bounded Context e Database-per-Service
-A arquitetura DEVE manter quatro microserviços independentes — `iam-service`, `equipment-service`, `scheduling-service` e `integration-service` — cada um com seu próprio banco de dados isolado (`iam_db`, `equipment_db`, `scheduling_db`, `integration_db`). Nenhum serviço PODE acessar diretamente o banco de dados de outro serviço. A replicação de dados de leitura entre contextos DEVE ocorrer exclusivamente de forma assíncrona via eventos Apache Kafka (CQRS com snapshots read-only).
+A arquitetura DEVE manter cinco microserviços independentes — `iam-service`, `equipment-service`, `scheduling-service`, `integration-service` e `notification-service` — cada um com seu próprio banco de dados isolado (`iam_db`, `equipment_db`, `scheduling_db`, `integration_db`, `notification_db`), além do módulo de borda stateless `api-gateway` (sem banco de dados) e da biblioteca estritamente técnica sem domínio `fabrica-platform-common`. Nenhum serviço PODE acessar diretamente o banco de dados de outro serviço. A replicação de dados de leitura entre contextos DEVE ocorrer exclusivamente de forma assíncrona via eventos Apache Kafka (CQRS com snapshots read-only).
 
 *Rationale*: Garante baixo acoplamento, autonomia de evolução por domínio (DDD) e aderência às referências arquiteturais adotadas no TCC.
 
@@ -49,6 +49,9 @@ Toda execução de fase do SpecKit (`constitution`, `specify`, `clarify`, `plan`
   - `002-cadastros-equipamentos` (`equipment-service`): CRUD de filiais, departamentos/áreas, empresas terceirizadas, instrumentos e parâmetros + eventos CQRS.
   - `003-agendamento-certificados` (`scheduling-service`): snapshots CQRS, monitoramento de vencimentos, aprovação manual/automática, ciclo de vida do agendamento, gestão e validação de certificados + Saga Orchestrator.
   - `004-integracao-terceirizada` (`integration-service`): integração REST/JWT com `system-api-mock` (Metrika), abertura de calibrações e polling de certificados + publicação do evento `CalibrationConcluded` (contrato preparado para futura integração com ERP SAP fora do escopo operacional da v1).
+  - `005-observabilidade-otel-grafana`: instrumentação transversal OpenTelemetry (traces, métricas e logs `ERROR`/`CRITICAL`) e Grafana LGTM Stack com composes segregados `dev` e `prod`.
+  - `006-hardening-arquitetural-producao`: `fabrica-platform-common` (sem domínio), Flyway, eliminação de `N+1`, Transactional Outbox, Kafka DLT, ordem CQRS, ShedLock, `application-prod.yml` *fail-fast*, Dockerfiles non-root e CI.
+  - `007-gateway-notificacoes-fechamento-fluxo`: `api-gateway` (porta `8080`, Spring Cloud Gateway), `notification-service` (porta `8085`, `notification_db`, SMTP + Webhook HTTP), proxy PDF autenticado, propagação de cancelamento externo, rigor metrológico na validação (`APROVADO`/`REPROVADO`), sincronização dinâmica de `DIAS_ANTECEDENCIA_AVISO`, importação `AN-NR-MAN-1001` e `docker-compose.stack.yml`.
 
 ## Development Workflow & TCC Evidence Gates
 
@@ -70,4 +73,4 @@ Toda execução de fase do SpecKit (`constitution`, `specify`, `clarify`, `plan`
   - `PATCH`: Refinamentos textuais, esclarecimentos ou correções sem impacto normativo.
 - **Revisão de Conformidade:** Todo `plan.md` DEVE executar a seção *Constitution Check* explicitando conformidade com os Princípios I a VII; qualquer exceção temporária DEVE ser registrada na tabela *Complexity Tracking* com justificativa formal.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-11-29
+**Version**: 1.1.0 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-11-30 (ADR-007: adição de `api-gateway` e `notification-service`)
