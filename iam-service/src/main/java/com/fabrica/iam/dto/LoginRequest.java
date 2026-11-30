@@ -1,11 +1,15 @@
 package com.fabrica.iam.dto;
 
-public class LoginRequest {
-    private String login;
-    private String senha;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
-    public String getLogin() { return login; }
-    public void setLogin(String login) { this.login = login; }
-    public String getSenha() { return senha; }
-    public void setSenha(String senha) { this.senha = senha; }
+public record LoginRequest(
+    @NotBlank(message = "Login é obrigatório.")
+    @Size(min = 3, max = 80, message = "Login deve ter entre 3 e 80 caracteres.")
+    String login,
+
+    @NotBlank(message = "Senha é obrigatória.")
+    @Size(min = 6, max = 100, message = "Senha deve ter entre 6 e 100 caracteres.")
+    String senha
+) {
 }

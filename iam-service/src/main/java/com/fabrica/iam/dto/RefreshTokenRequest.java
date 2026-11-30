@@ -1,8 +1,11 @@
 package com.fabrica.iam.dto;
 
-public class RefreshTokenRequest {
-    private String refreshToken;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
-    public String getRefreshToken() { return refreshToken; }
-    public void setRefreshToken(String refreshToken) { this.refreshToken = refreshToken; }
+public record RefreshTokenRequest(
+    @NotBlank(message = "Refresh token é obrigatório.")
+    @Size(min = 10, message = "Refresh token inválido.")
+    String refreshToken
+) {
 }

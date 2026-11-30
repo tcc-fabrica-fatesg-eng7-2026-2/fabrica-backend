@@ -1,38 +1,62 @@
 package com.fabrica.iam.security;
 
+import com.fabrica.iam.domain.Instrumentador;
 import com.fabrica.iam.domain.Role;
-import com.fabrica.iam.domain.Usuario;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.*;
 
-public class JwtServiceTest {
+class JwtServiceTest {
 
     private JwtService jwtService;
+    private Instrumentador instrumentador;
 
     @BeforeEach
-    public void setUp() {
+    void setUp() {
         jwtService = new JwtService();
-        // Usando uma string HEX fake de 64 bytes para evitar erro de WeakKeyException no HMAC-SHA256
         ReflectionTestUtils.setField(jwtService, "secretKey", "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970");
-        ReflectionTestUtils.setField(jwtService, "jwtExpiration", 3600000L); // 1 hora
+        ReflectionTestUtils.setField(jwtService, "jwtExpiration", 3600000L);
+        ReflectionTestUtils.setField(jwtService, "refreshExpiration", 86400000L);
+
+        instrumentador = new Instrumentador();
+        instrumentador.setId(UUID.randomUUID());
+        instrumentador.setLogin("joao.instrumentador");
+        instrumentador.setRole(Role.INSTRUMENTADOR);
+        instrumentador.setFilialId("filial-neropolis");
     }
 
     @Test
-    public void testTokenGenerationAndValidation() {
-        Usuario usuario = new Usuario();
-        usuario.setLogin("joao.instrumentista");
-        usuario.setRole(Role.INSTRUMENTISTA);
-        usuario.setIdFilial("1234");
+    void shouldGenerateAndValidateAccessTokenWithExpectedClaims() {
+        String token = jwtService.generateAccessToken(instrumentador);
 
-        String token = jwtService.generateToken(usuario);
         assertNotNull(token);
+        assertEquals("joao.instrumentador", jwtService.extractLogin(token));
+        assertEquals(JwtService.TOKEN_TYPE_ACCESS, jwtService.extractTokenType(token));
+        assertEquals("INSTRUMENTADOR", jwtService.extractRole(token));
+        assertEquals("filial-neropolis", jwtService.extractFilialId(token));
+        assertTrue(jwtService.isAccessTokenValid(token, "joao.instrumentador"));
+        assertFalse(jwtService.isRefreshTokenValid(token, "joao.instrumentador"));
+    }
 
-        String login = jwtService.extractLogin(token);
-        assertEquals("joao.instrumentista", login);
+    @Test
+    void shouldGenerateAndValidateRefreshTokenSeparatelyFromAccessToken() {
+        String refreshToken = jwtService.generateRefreshToken(instrumentador);
 
-        assertTrue(jwtService.isTokenValid(token, usuario.getLogin()));
+        assertNotNull(refreshToken);
+        assertEquals(JwtService.TOKEN_TYPE_REFRESH, jwtService.extractTokenType(refreshToken));
+        assertTrue(jwtService.isRefreshTokenValid(refreshToken, "joao.instrumentador"));
+        assertFalse(jwtService.isAccessTokenValid(refreshToken, "joao.instrumentador"));
+    }
+
+    @Test
+    void shouldRejectExpiredToken() {
+        ReflectionTestUtils.setField(jwtService, "jwtExpiration", -1000L);
+        String expiredAccess = jwtService.generateAccessToken(instrumentador);
+
+        assertFalse(jwtService.isAccessTokenValid(expiredAccess, "joao.instrumentador"));
     }
 }
