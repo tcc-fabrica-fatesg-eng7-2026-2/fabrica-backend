@@ -7,6 +7,8 @@ COPY iam-service/pom.xml iam-service/pom.xml
 COPY equipment-service/pom.xml equipment-service/pom.xml
 COPY scheduling-service/pom.xml scheduling-service/pom.xml
 COPY integration-service/pom.xml integration-service/pom.xml
+COPY notification-service/pom.xml notification-service/pom.xml
+COPY api-gateway/pom.xml api-gateway/pom.xml
 COPY fabrica-platform-common/src fabrica-platform-common/src
 COPY integration-service/src integration-service/src
 RUN mvn -pl integration-service -am package -DskipTests -B

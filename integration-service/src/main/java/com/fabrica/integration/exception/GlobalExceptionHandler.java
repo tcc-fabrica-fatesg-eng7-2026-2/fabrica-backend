@@ -68,6 +68,28 @@ public class GlobalExceptionHandler {
         ), HttpStatus.FORBIDDEN);
     }
 
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNotFound(ResourceNotFoundException ex, HttpServletRequest request) {
+        return respond(build(
+            HttpStatus.NOT_FOUND,
+            "resource-not-found",
+            "Recurso não encontrado",
+            ex.getMessage() != null ? ex.getMessage() : "Recurso não encontrado.",
+            request.getRequestURI()
+        ), HttpStatus.NOT_FOUND);
+    }
+
+    @ExceptionHandler(CertificateNotAvailableException.class)
+    public ResponseEntity<ProblemDetail> handleCertificateNotAvailable(CertificateNotAvailableException ex, HttpServletRequest request) {
+        return respond(build(
+            HttpStatus.CONFLICT,
+            "certificate-not-available",
+            "Certificado indisponível",
+            ex.getMessage() != null ? ex.getMessage() : "O certificado ainda não está disponível para download.",
+            request.getRequestURI()
+        ), HttpStatus.CONFLICT);
+    }
+
     @ExceptionHandler(MetrikaClientException.class)
     public ResponseEntity<ProblemDetail> handleMetrikaError(MetrikaClientException ex, HttpServletRequest request) {
         return respond(build(

@@ -4,5 +4,6 @@ public enum StatusIntegracao {
     PENDENTE,
     AGENDADA,
     CERTIFICADO_COLETADO,
-    FALHA_ENVIO
+    FALHA_ENVIO,
+    CANCELADA
 }

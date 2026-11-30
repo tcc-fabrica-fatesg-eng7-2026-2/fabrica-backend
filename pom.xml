@@ -25,6 +25,8 @@
         <module>equipment-service</module>
         <module>scheduling-service</module>
         <module>integration-service</module>
+        <module>notification-service</module>
+        <module>api-gateway</module>
     </modules>
 
     <properties>
@@ -35,5 +37,19 @@
         <jjwt.version>0.11.5</jjwt.version>
         <opentelemetry-logback.version>1.31.0-alpha</opentelemetry-logback.version>
         <shedlock.version>5.10.2</shedlock.version>
+        <spring-cloud.version>2023.0.3</spring-cloud.version>
+        <poi.version>5.2.5</poi.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 </project>

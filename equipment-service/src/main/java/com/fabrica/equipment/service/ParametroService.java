@@ -9,31 +9,44 @@ import com.fabrica.equipment.dto.UpsertParametroValorRequest;
 import com.fabrica.equipment.exception.AccessScopeDeniedException;
 import com.fabrica.equipment.exception.BusinessRuleViolationException;
 import com.fabrica.equipment.exception.ResourceNotFoundException;
+import com.fabrica.equipment.messaging.EquipmentDomainEvent;
+import com.fabrica.equipment.messaging.EquipmentEventMessage;
+import com.fabrica.equipment.messaging.EquipmentEventType;
+import com.fabrica.equipment.messaging.EquipmentTopic;
 import com.fabrica.equipment.repository.ParametroListaValoresRepository;
 import com.fabrica.equipment.repository.ParametroMetadadoRepository;
 import com.fabrica.equipment.repository.ParametroValorRepository;
 import com.fabrica.equipment.security.AuthenticatedActor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
 public class ParametroService {
 
+    public static final String KEY_DIAS_ANTECEDENCIA = "DIAS_ANTECEDENCIA_AVISO";
+
     private final ParametroMetadadoRepository metadadoRepository;
     private final ParametroValorRepository valorRepository;
     private final ParametroListaValoresRepository listaValoresRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ParametroService(
         ParametroMetadadoRepository metadadoRepository,
         ParametroValorRepository valorRepository,
-        ParametroListaValoresRepository listaValoresRepository
+        ParametroListaValoresRepository listaValoresRepository,
+        ApplicationEventPublisher eventPublisher
     ) {
         this.metadadoRepository = metadadoRepository;
         this.valorRepository = valorRepository;
         this.listaValoresRepository = listaValoresRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -71,12 +84,24 @@ public class ParametroService {
         List<String> allowed = listaValoresRepository.findByParametro_Chave(chave).stream()
             .map(ParametroListaValores::getValorPermitido)
             .toList();
-        validateValueAgainstType(meta.getTipoValor(), valor, allowed);
+        validateValueAgainstType(chave, meta.getTipoValor(), valor, allowed);
 
         ParametroValor entity = valorRepository.findByParametro_ChaveAndFilialId(chave, targetFilial)
             .orElseGet(() -> new ParametroValor(meta, targetFilial, valor));
         entity.setValor(valor);
         valorRepository.saveAndFlush(entity);
+
+        String eventFilial = AuthenticatedActor.GLOBAL_FILIAL_ID.equals(targetFilial) ? "GLOBAL" : targetFilial;
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("chave", chave);
+        payload.put("filialId", eventFilial);
+        payload.put("valor", valor);
+        payload.put("updatedAt", Instant.now().toString());
+        eventPublisher.publishEvent(new EquipmentEventMessage(
+            EquipmentTopic.PARAMETERS,
+            chave + ":" + eventFilial,
+            EquipmentDomainEvent.of(EquipmentEventType.ParameterUpdated, payload)
+        ));
 
         return new ParametroResolvedResponse(
             meta.getChave(),
@@ -130,7 +155,18 @@ public class ParametroService {
         return actor.filialId();
     }
 
-    private void validateValueAgainstType(TipoValor tipo, String valor, List<String> allowed) {
+    private void validateValueAgainstType(String chave, TipoValor tipo, String valor, List<String> allowed) {
+        if (KEY_DIAS_ANTECEDENCIA.equalsIgnoreCase(chave)) {
+            try {
+                int parsed = Integer.parseInt(valor);
+                if (parsed <= 0) {
+                    throw new BusinessRuleViolationException("valor", "DIAS_ANTECEDENCIA_AVISO deve ser um número inteiro maior que zero.");
+                }
+            } catch (NumberFormatException ex) {
+                throw new BusinessRuleViolationException("valor", "DIAS_ANTECEDENCIA_AVISO deve ser um número inteiro maior que zero.");
+            }
+            return;
+        }
         switch (tipo) {
             case NUMERO -> {
                 try {

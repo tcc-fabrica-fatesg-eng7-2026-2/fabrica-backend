@@ -12,5 +12,6 @@ public enum EquipmentEventType {
     VendorDeactivated,
     TenantCreated,
     TenantUpdated,
-    TenantDeactivated
+    TenantDeactivated,
+    ParameterUpdated
 }

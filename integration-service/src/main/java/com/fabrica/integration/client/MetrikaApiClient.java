@@ -165,6 +165,33 @@ public class MetrikaApiClient {
         );
     }
 
+    public byte[] downloadCertificatePdf(String externalCalibrationId) {
+        byte[] pdf = executeWithAuthAndRetry(token -> restClient.get()
+            .uri(baseUrl() + "/calibracoes/{id}/certificado", externalCalibrationId)
+            .header("Authorization", "Bearer " + token)
+            .retrieve()
+            .body(byte[].class));
+        if (pdf == null || pdf.length == 0) {
+            throw new MetrikaClientException("Certificado PDF retornado vazio pelo sistema externo Metrika.", 502, false);
+        }
+        return pdf;
+    }
+
+    public boolean cancelCalibration(String externalCalibrationId) {
+        return executeWithAuthAndRetry(token -> {
+            try {
+                restClient.delete()
+                    .uri(baseUrl() + "/calibracoes/{id}", externalCalibrationId)
+                    .header("Authorization", "Bearer " + token)
+                    .retrieve()
+                    .toBodilessEntity();
+                return true;
+            } catch (HttpClientErrorException.NotFound ex) {
+                return true;
+            }
+        });
+    }
+
     public String sanitize(String message) {
         if (message == null || message.isBlank()) {
             return "Erro na comunicação com o sistema externo Metrika.";

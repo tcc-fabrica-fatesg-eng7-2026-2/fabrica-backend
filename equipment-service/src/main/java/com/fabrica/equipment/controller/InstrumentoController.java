@@ -3,13 +3,16 @@ package com.fabrica.equipment.controller;
 import com.fabrica.equipment.domain.ClassificacaoInstrumento;
 import com.fabrica.equipment.domain.FrequenciaCalibracao;
 import com.fabrica.equipment.dto.CreateInstrumentoRequest;
+import com.fabrica.equipment.dto.InstrumentoImportResponse;
 import com.fabrica.equipment.dto.InstrumentoResponse;
 import com.fabrica.equipment.dto.PageResponse;
 import com.fabrica.equipment.dto.UpdateInstrumentoRequest;
 import com.fabrica.equipment.security.AuthenticatedActor;
+import com.fabrica.equipment.service.InstrumentoImportService;
 import com.fabrica.equipment.service.InstrumentoService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.UUID;
 
@@ -29,9 +33,11 @@ import java.util.UUID;
 public class InstrumentoController {
 
     private final InstrumentoService service;
+    private final InstrumentoImportService importService;
 
-    public InstrumentoController(InstrumentoService service) {
+    public InstrumentoController(InstrumentoService service, InstrumentoImportService importService) {
         this.service = service;
+        this.importService = importService;
     }
 
     @GetMapping
@@ -61,6 +67,15 @@ public class InstrumentoController {
         @AuthenticationPrincipal AuthenticatedActor actor
     ) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request, actor));
+    }
+
+    @PostMapping(value = "/importacao", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<InstrumentoImportResponse> importPlanilha(
+        @RequestParam("file") MultipartFile file,
+        @RequestParam(required = false) UUID filialId,
+        @AuthenticationPrincipal AuthenticatedActor actor
+    ) {
+        return ResponseEntity.ok(importService.importFile(file, filialId, actor));
     }
 
     @GetMapping("/{id}")

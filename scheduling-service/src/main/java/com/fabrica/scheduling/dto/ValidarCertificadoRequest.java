@@ -22,6 +22,20 @@ public record ValidarCertificadoRequest(
     Boolean requerCorrecao,
 
     @Size(max = 1000)
-    String observacao
+    String observacao,
+
+    Boolean reagendarCorretiva
 ) {
+    public ValidarCertificadoRequest(
+        StatusValidacaoCertificado statusValidacao,
+        Double erroMaximoEncontrado,
+        String pontoMaiorErro,
+        Double erro,
+        Double erroMaximoAceitavel,
+        String unidadeMedida,
+        Boolean requerCorrecao,
+        String observacao
+    ) {
+        this(statusValidacao, erroMaximoEncontrado, pontoMaiorErro, erro, erroMaximoAceitavel, unidadeMedida, requerCorrecao, observacao, null);
+    }
 }

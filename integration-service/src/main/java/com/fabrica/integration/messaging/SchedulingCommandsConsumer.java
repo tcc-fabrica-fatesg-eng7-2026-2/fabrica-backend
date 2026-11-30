@@ -39,6 +39,8 @@ public class SchedulingCommandsConsumer {
 
         if ("BookExternalCalibrationCommand".equals(eventType) && !payload.isMissingNode()) {
             bookingService.processBookCommand(eventId, correlationId, payload);
+        } else if ("CancelExternalCalibrationCommand".equals(eventType) && !payload.isMissingNode()) {
+            bookingService.handleCancelCommand(eventId, correlationId, payload);
         }
     }
 

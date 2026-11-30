@@ -45,18 +45,18 @@ public class PainelVencimentoService {
     private final InstrumentoSnapshotRepository instrumentoRepository;
     private final TerceirizadaSnapshotRepository terceirizadaRepository;
     private final AgendamentoCalibracaoRepository agendamentoRepository;
-    private final int diasAntecedencia;
+    private final ParametroSnapshotResolver parametroResolver;
 
     public PainelVencimentoService(
         InstrumentoSnapshotRepository instrumentoRepository,
         TerceirizadaSnapshotRepository terceirizadaRepository,
         AgendamentoCalibracaoRepository agendamentoRepository,
-        @Value("${scheduling.monitor.dias-antecedencia:30}") int diasAntecedencia
+        ParametroSnapshotResolver parametroResolver
     ) {
         this.instrumentoRepository = instrumentoRepository;
         this.terceirizadaRepository = terceirizadaRepository;
         this.agendamentoRepository = agendamentoRepository;
-        this.diasAntecedencia = diasAntecedencia;
+        this.parametroResolver = parametroResolver;
     }
 
     @Transactional(readOnly = true)
@@ -72,7 +72,7 @@ public class PainelVencimentoService {
     ) {
         UUID effectiveFilial = resolveFilialScope(filialId, actor);
         LocalDate today = LocalDate.now();
-        LocalDate limitDate = today.plusDays(diasAntecedencia);
+        ParametroSnapshotResolver.DiasAntecedenciaWindow window = parametroResolver.loadDiasAntecedenciaWindow();
 
         Specification<InstrumentoSnapshot> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -90,8 +90,44 @@ public class PainelVencimentoService {
                 switch (situacaoPrazo) {
                     case SEM_CRONOGRAMA -> predicates.add(cb.isNull(root.get("dataProximaCalibracao")));
                     case ATRASADO -> predicates.add(cb.lessThan(root.get("dataProximaCalibracao"), today));
-                    case CALIBRAR -> predicates.add(cb.between(root.get("dataProximaCalibracao"), today, limitDate));
-                    case NO_PRAZO -> predicates.add(cb.greaterThan(root.get("dataProximaCalibracao"), limitDate));
+                    case CALIBRAR -> {
+                        if (effectiveFilial != null || window.filialOverrides().isEmpty()) {
+                            LocalDate limitDate = today.plusDays(window.forFilial(effectiveFilial));
+                            predicates.add(cb.between(root.get("dataProximaCalibracao"), today, limitDate));
+                        } else {
+                            List<Predicate> branches = new ArrayList<>();
+                            for (Map.Entry<UUID, Integer> entry : window.filialOverrides().entrySet()) {
+                                branches.add(cb.and(
+                                    cb.equal(root.get("filialId"), entry.getKey()),
+                                    cb.between(root.get("dataProximaCalibracao"), today, today.plusDays(entry.getValue()))
+                                ));
+                            }
+                            branches.add(cb.and(
+                                cb.not(root.get("filialId").in(window.filialOverrides().keySet())),
+                                cb.between(root.get("dataProximaCalibracao"), today, today.plusDays(window.globalDays()))
+                            ));
+                            predicates.add(cb.or(branches.toArray(new Predicate[0])));
+                        }
+                    }
+                    case NO_PRAZO -> {
+                        if (effectiveFilial != null || window.filialOverrides().isEmpty()) {
+                            LocalDate limitDate = today.plusDays(window.forFilial(effectiveFilial));
+                            predicates.add(cb.greaterThan(root.get("dataProximaCalibracao"), limitDate));
+                        } else {
+                            List<Predicate> branches = new ArrayList<>();
+                            for (Map.Entry<UUID, Integer> entry : window.filialOverrides().entrySet()) {
+                                branches.add(cb.and(
+                                    cb.equal(root.get("filialId"), entry.getKey()),
+                                    cb.greaterThan(root.get("dataProximaCalibracao"), today.plusDays(entry.getValue()))
+                                ));
+                            }
+                            branches.add(cb.and(
+                                cb.not(root.get("filialId").in(window.filialOverrides().keySet())),
+                                cb.greaterThan(root.get("dataProximaCalibracao"), today.plusDays(window.globalDays()))
+                            ));
+                            predicates.add(cb.or(branches.toArray(new Predicate[0])));
+                        }
+                    }
                 }
             }
             if (q != null && !q.isBlank()) {
@@ -142,7 +178,8 @@ public class PainelVencimentoService {
                 s,
                 today,
                 s.getTerceirizadaPadraoId() != null ? vendorNames.get(s.getTerceirizadaPadraoId()) : null,
-                openBookingIds.contains(s.getId())
+                openBookingIds.contains(s.getId()),
+                window.forFilial(s.getFilialId())
             ))
             .toList();
 
@@ -192,19 +229,20 @@ public class PainelVencimentoService {
             : terceirizadaRepository.findById(s.getTerceirizadaPadraoId())
                 .map(TerceirizadaSnapshot::getNome).orElse(null);
         boolean open = agendamentoRepository.existsByInstrumentoIdAndStatusNotIn(s.getId(), TERMINAL_STATUSES);
-        return toItemResponse(s, LocalDate.now(), vendorNome, open);
+        return toItemResponse(s, LocalDate.now(), vendorNome, open, parametroResolver.resolveDiasAntecedencia(s.getFilialId()));
     }
 
     private PainelVencimentoItemResponse toItemResponse(
         InstrumentoSnapshot s,
         LocalDate today,
         String vendorNome,
-        boolean open
+        boolean open,
+        int diasAntecedenciaFilial
     ) {
         Long dias = s.getDataProximaCalibracao() != null
             ? ChronoUnit.DAYS.between(today, s.getDataProximaCalibracao())
             : null;
-        SituacaoPrazo situacao = calcularSituacao(dias);
+        SituacaoPrazo situacao = calcularSituacao(dias, diasAntecedenciaFilial);
 
         return new PainelVencimentoItemResponse(
             s.getId(), s.getFilialId(), s.getDepartamentoId(), s.getDepartamentoNome(),
@@ -215,14 +253,14 @@ public class PainelVencimentoService {
         );
     }
 
-    private SituacaoPrazo calcularSituacao(Long dias) {
+    private SituacaoPrazo calcularSituacao(Long dias, int diasAntecedenciaFilial) {
         if (dias == null) {
             return SituacaoPrazo.SEM_CRONOGRAMA;
         }
         if (dias < 0) {
             return SituacaoPrazo.ATRASADO;
         }
-        if (dias <= diasAntecedencia) {
+        if (dias <= diasAntecedenciaFilial) {
             return SituacaoPrazo.CALIBRAR;
         }
         return SituacaoPrazo.NO_PRAZO;

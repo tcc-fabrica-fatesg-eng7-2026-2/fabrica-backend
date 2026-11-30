@@ -79,6 +79,9 @@ public class SagaOrchestratorService {
     }
 
     private void handleCertificateCollected(AgendamentoCalibracao ag, JsonNode payload) {
+        if (ag.getStatus() == StatusAgendamento.CANCELADO) {
+            return;
+        }
         if (certificadoRepository.existsByAgendamentoId(ag.getId())) {
             return;
         }
@@ -114,15 +117,7 @@ public class SagaOrchestratorService {
         cert.setStatusValidacao(StatusValidacaoCertificado.AGUARDANDO_VALIDACAO);
         certificadoRepository.saveAndFlush(cert);
 
-        if (snap != null) {
-            int periodicidade = snap.getPeriodicidadeDias() != null ? snap.getPeriodicidadeDias() : 365;
-            snap.setDataUltimaCalibracao(dataCalibracao);
-            snap.setDataProximaCalibracao(dataCalibracao.plusDays(periodicidade));
-            snap.setUltimoNumeroCertificado(numeroCert);
-            snap.setUpdatedAt(Instant.now());
-            instrumentoRepository.saveAndFlush(snap);
-        }
-
+        // Spec 007 (US3): dataProximaCalibracao só avança após validação técnica APROVADO
         ag.setStatus(StatusAgendamento.AGUARDANDO_VALIDACAO);
         agendamentoRepository.saveAndFlush(ag);
     }

@@ -1,0 +1,208 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: fabrica-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fabrica}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fabrica}
+      POSTGRES_DB: postgres
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_stack_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fabrica}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - fabrica-net
+
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: fabrica-kafka
+    ports:
+      - "${KAFKA_PORT:-9092}:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    networks:
+      - fabrica-net
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: fabrica-mailpit
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+    networks:
+      - fabrica-net
+
+  metrika-mock:
+    build:
+      context: ../system-api-mock/backend
+      dockerfile: ../../fabrica-backend/infra/metrika/Dockerfile
+    container_name: fabrica-metrika-mock
+    ports:
+      - "${METRIKA_PORT:-8000}:8000"
+    networks:
+      - fabrica-net
+
+  iam-service:
+    build:
+      context: .
+      dockerfile: iam-service/Dockerfile
+    container_name: fabrica-iam-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/iam_db
+      DB_USERNAME: ${POSTGRES_USER:-fabrica}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-fabrica}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+    ports:
+      - "8081:8081"
+    networks:
+      - fabrica-net
+
+  equipment-service:
+    build:
+      context: .
+      dockerfile: equipment-service/Dockerfile
+    container_name: fabrica-equipment-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/equipment_db
+      DB_USERNAME: ${POSTGRES_USER:-fabrica}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-fabrica}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+    ports:
+      - "8082:8082"
+    networks:
+      - fabrica-net
+
+  scheduling-service:
+    build:
+      context: .
+      dockerfile: scheduling-service/Dockerfile
+    container_name: fabrica-scheduling-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/scheduling_db
+      DB_USERNAME: ${POSTGRES_USER:-fabrica}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-fabrica}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+    ports:
+      - "8083:8083"
+    networks:
+      - fabrica-net
+
+  integration-service:
+    build:
+      context: .
+      dockerfile: integration-service/Dockerfile
+    container_name: fabrica-integration-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      metrika-mock:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/integration_db
+      DB_USERNAME: ${POSTGRES_USER:-fabrica}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-fabrica}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      METRIKA_BASE_URL: http://metrika-mock:8000/api/v1
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+    ports:
+      - "8084:8084"
+    networks:
+      - fabrica-net
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    container_name: fabrica-notification-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      DB_USERNAME: ${POSTGRES_USER:-fabrica}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-fabrica}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+    ports:
+      - "8085:8085"
+    networks:
+      - fabrica-net
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: fabrica-api-gateway
+    depends_on:
+      - iam-service
+      - equipment-service
+      - scheduling-service
+      - integration-service
+      - notification-service
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      IAM_SERVICE_URL: http://iam-service:8081
+      EQUIPMENT_SERVICE_URL: http://equipment-service:8082
+      SCHEDULING_SERVICE_URL: http://scheduling-service:8083
+      INTEGRATION_SERVICE_URL: http://integration-service:8084
+      NOTIFICATION_SERVICE_URL: http://notification-service:8085
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    networks:
+      - fabrica-net
+
+volumes:
+  postgres_stack_data:
+
+networks:
+  fabrica-net:
+    name: fabrica-net
+    driver: bridge

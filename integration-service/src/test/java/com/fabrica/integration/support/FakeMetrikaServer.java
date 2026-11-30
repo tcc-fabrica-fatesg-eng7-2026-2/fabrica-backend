@@ -40,6 +40,11 @@ public class FakeMetrikaServer implements AutoCloseable {
     private final Map<Integer, Map<String, Object>> calibrations = new ConcurrentHashMap<>();
     private final Map<String, Integer> idempotencyKeys = new ConcurrentHashMap<>();
     private final Set<Integer> failingCalibrationReads = ConcurrentHashMap.newKeySet();
+    private final Set<Integer> deletedCalibrationIds = ConcurrentHashMap.newKeySet();
+
+    public Set<Integer> getDeletedCalibrationIds() {
+        return deletedCalibrationIds;
+    }
 
     public FakeMetrikaServer() throws IOException {
         this.server = HttpServer.create(new InetSocketAddress(0), 0);
@@ -140,6 +145,7 @@ public class FakeMetrikaServer implements AutoCloseable {
         calibrations.clear();
         idempotencyKeys.clear();
         failingCalibrationReads.clear();
+        deletedCalibrationIds.clear();
     }
 
     private void handleAuth(HttpExchange exchange) throws IOException {
@@ -251,6 +257,27 @@ public class FakeMetrikaServer implements AutoCloseable {
 
         if ("GET".equalsIgnoreCase(exchange.getRequestMethod()) && path.startsWith("/api/v1/calibracoes/")) {
             String suffix = path.substring("/api/v1/calibracoes/".length());
+            if (suffix.endsWith("/certificado")) {
+                int id = Integer.parseInt(suffix.substring(0, suffix.length() - "/certificado".length()));
+                if (failingCalibrationReads.contains(id) || consumeTransientFailure()) {
+                    sendJson(exchange, 503, Map.of("detail", "Erro temporário ao baixar PDF " + id));
+                    return;
+                }
+                Map<String, Object> cal = calibrations.get(id);
+                if (cal == null) {
+                    sendJson(exchange, 404, Map.of("detail", "Calibração não encontrada"));
+                    return;
+                }
+                byte[] pdfBytes = ("%PDF-1.4\n% Fake Metrika Certificate " + cal.get("certificado") + "\n%%EOF\n")
+                    .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/pdf");
+                exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"certificado-" + id + ".pdf\"");
+                exchange.sendResponseHeaders(200, pdfBytes.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(pdfBytes);
+                }
+                return;
+            }
             int id = Integer.parseInt(suffix);
             if (failingCalibrationReads.contains(id) || consumeTransientFailure()) {
                 sendJson(exchange, 503, Map.of("detail", "Erro temporário ao consultar calibração " + id));
@@ -262,6 +289,24 @@ public class FakeMetrikaServer implements AutoCloseable {
                 return;
             }
             sendJson(exchange, 200, Map.of("data", cal, "meta", Map.of()));
+            return;
+        }
+
+        if ("DELETE".equalsIgnoreCase(exchange.getRequestMethod()) && path.startsWith("/api/v1/calibracoes/")) {
+            String suffix = path.substring("/api/v1/calibracoes/".length());
+            int id = Integer.parseInt(suffix);
+            if (consumeTransientFailure()) {
+                sendJson(exchange, 503, Map.of("detail", "Erro temporário ao cancelar calibração " + id));
+                return;
+            }
+            Map<String, Object> removed = calibrations.remove(id);
+            if (removed == null) {
+                sendJson(exchange, 404, Map.of("detail", "Calibração não encontrada"));
+                return;
+            }
+            deletedCalibrationIds.add(id);
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
             return;
         }
 
