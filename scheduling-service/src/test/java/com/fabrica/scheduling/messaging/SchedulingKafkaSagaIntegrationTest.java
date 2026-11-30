@@ -45,6 +45,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
+    "spring.datasource.url=jdbc:h2:mem:scheduling_saga_db;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+    "spring.kafka.consumer.group-id=scheduling-saga-test",
     "scheduling.kafka.enabled=true",
     "spring.kafka.listener.auto-startup=true",
     "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}"

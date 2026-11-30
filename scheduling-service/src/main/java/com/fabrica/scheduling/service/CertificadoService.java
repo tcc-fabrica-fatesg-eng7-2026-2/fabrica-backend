@@ -99,11 +99,21 @@ public class CertificadoService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        Page<CertificadoResponse> result = repository.findAll(
+        Page<CertificadoCalibracao> pageResult = repository.findAll(
             spec,
             PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"))
-        ).map(this::toResponse);
-        return PageResponse.from(result);
+        );
+        List<CertificadoCalibracao> items = pageResult.getContent();
+        if (items.isEmpty()) {
+            return PageResponse.from(pageResult.map(c -> CertificadoResponse.from(c, null)));
+        }
+
+        var instIds = items.stream().map(CertificadoCalibracao::getInstrumentoId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Map<UUID, String> tagsByInst = instIds.isEmpty() ? Map.of()
+            : instrumentoRepository.findAllById(instIds).stream()
+                .collect(java.util.stream.Collectors.toMap(InstrumentoSnapshot::getId, InstrumentoSnapshot::getTag));
+
+        return PageResponse.from(pageResult.map(c -> CertificadoResponse.from(c, tagsByInst.get(c.getInstrumentoId()))));
     }
 
     @Transactional(readOnly = true)

@@ -45,7 +45,13 @@ public class SnapshotSyncService {
         if (alreadyProcessed(eventId)) return;
 
         UUID id = UUID.fromString(payload.get("id").asText());
-        InstrumentoSnapshot snap = instrumentoRepository.findById(id).orElseGet(() -> {
+        Instant incomingUpdatedAt = parseInstantOrNull(payload, "updatedAt");
+        var existing = instrumentoRepository.findById(id);
+        if (existing.isPresent() && isStaleEvent(incomingUpdatedAt, existing.get().getUpdatedAt())) {
+            markProcessed(eventId, eventType);
+            return;
+        }
+        InstrumentoSnapshot snap = existing.orElseGet(() -> {
             InstrumentoSnapshot created = new InstrumentoSnapshot();
             created.setId(id);
             return created;
@@ -72,7 +78,7 @@ public class SnapshotSyncService {
             snap.setAgendamentoAutomatico(payload.get("agendamentoAutomatico").asBoolean());
         }
         snap.setAtivo(payload.get("ativo").asBoolean());
-        snap.setUpdatedAt(Instant.now());
+        snap.setUpdatedAt(incomingUpdatedAt != null ? incomingUpdatedAt : Instant.now());
 
         instrumentoRepository.saveAndFlush(snap);
         markProcessed(eventId, eventType);
@@ -83,7 +89,13 @@ public class SnapshotSyncService {
         if (alreadyProcessed(eventId)) return;
 
         UUID id = UUID.fromString(payload.get("id").asText());
-        DepartamentoSnapshot snap = departamentoRepository.findById(id).orElseGet(() -> {
+        Instant incomingUpdatedAt = parseInstantOrNull(payload, "updatedAt");
+        var existing = departamentoRepository.findById(id);
+        if (existing.isPresent() && isStaleEvent(incomingUpdatedAt, existing.get().getUpdatedAt())) {
+            markProcessed(eventId, eventType);
+            return;
+        }
+        DepartamentoSnapshot snap = existing.orElseGet(() -> {
             DepartamentoSnapshot created = new DepartamentoSnapshot();
             created.setId(id);
             return created;
@@ -91,7 +103,7 @@ public class SnapshotSyncService {
         snap.setFilialId(UUID.fromString(payload.get("filialId").asText()));
         snap.setNome(payload.get("nome").asText());
         snap.setAtivo(payload.get("ativo").asBoolean());
-        snap.setUpdatedAt(Instant.now());
+        snap.setUpdatedAt(incomingUpdatedAt != null ? incomingUpdatedAt : Instant.now());
 
         departamentoRepository.saveAndFlush(snap);
         markProcessed(eventId, eventType);
@@ -102,7 +114,13 @@ public class SnapshotSyncService {
         if (alreadyProcessed(eventId)) return;
 
         UUID id = UUID.fromString(payload.get("id").asText());
-        TerceirizadaSnapshot snap = terceirizadaRepository.findById(id).orElseGet(() -> {
+        Instant incomingUpdatedAt = parseInstantOrNull(payload, "updatedAt");
+        var existing = terceirizadaRepository.findById(id);
+        if (existing.isPresent() && isStaleEvent(incomingUpdatedAt, existing.get().getUpdatedAt())) {
+            markProcessed(eventId, eventType);
+            return;
+        }
+        TerceirizadaSnapshot snap = existing.orElseGet(() -> {
             TerceirizadaSnapshot created = new TerceirizadaSnapshot();
             created.setId(id);
             return created;
@@ -111,7 +129,7 @@ public class SnapshotSyncService {
         snap.setCnpj(textOrNull(payload, "cnpj"));
         snap.setCodigoExterno(textOrNull(payload, "codigoExterno"));
         snap.setAtivo(payload.get("ativo").asBoolean());
-        snap.setUpdatedAt(Instant.now());
+        snap.setUpdatedAt(incomingUpdatedAt != null ? incomingUpdatedAt : Instant.now());
 
         terceirizadaRepository.saveAndFlush(snap);
         markProcessed(eventId, eventType);
@@ -122,7 +140,13 @@ public class SnapshotSyncService {
         if (alreadyProcessed(eventId)) return;
 
         UUID id = UUID.fromString(payload.get("id").asText());
-        InstrumentadorSnapshot snap = instrumentadorRepository.findById(id).orElseGet(() -> {
+        Instant incomingUpdatedAt = parseInstantOrNull(payload, "updatedAt");
+        var existing = instrumentadorRepository.findById(id);
+        if (existing.isPresent() && isStaleEvent(incomingUpdatedAt, existing.get().getUpdatedAt())) {
+            markProcessed(eventId, eventType);
+            return;
+        }
+        InstrumentadorSnapshot snap = existing.orElseGet(() -> {
             InstrumentadorSnapshot created = new InstrumentadorSnapshot();
             created.setId(id);
             return created;
@@ -134,10 +158,26 @@ public class SnapshotSyncService {
         snap.setRole(payload.get("role").asText());
         snap.setFilialId(payload.get("filialId").asText());
         snap.setAtivo(payload.get("ativo").asBoolean());
-        snap.setUpdatedAt(Instant.now());
+        snap.setUpdatedAt(incomingUpdatedAt != null ? incomingUpdatedAt : Instant.now());
 
         instrumentadorRepository.saveAndFlush(snap);
         markProcessed(eventId, eventType);
+    }
+
+    private boolean isStaleEvent(Instant incoming, Instant current) {
+        return incoming != null && current != null && incoming.isBefore(current);
+    }
+
+    private Instant parseInstantOrNull(JsonNode node, String field) {
+        String raw = textOrNull(node, field);
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return Instant.parse(raw);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     private boolean alreadyProcessed(UUID eventId) {

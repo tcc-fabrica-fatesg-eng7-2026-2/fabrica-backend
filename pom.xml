@@ -20,6 +20,7 @@
     <description>Backend multi-serviço orientado a eventos para gestão de calibrações e certificados industriais (SDD / TCC)</description>
 
     <modules>
+        <module>fabrica-platform-common</module>
         <module>iam-service</module>
         <module>equipment-service</module>
         <module>scheduling-service</module>
@@ -33,5 +34,6 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <jjwt.version>0.11.5</jjwt.version>
         <opentelemetry-logback.version>1.31.0-alpha</opentelemetry-logback.version>
+        <shedlock.version>5.10.2</shedlock.version>
     </properties>
 </project>

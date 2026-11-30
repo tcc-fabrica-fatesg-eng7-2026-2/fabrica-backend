@@ -15,6 +15,8 @@ import com.fabrica.scheduling.repository.TerceirizadaSnapshotRepository;
 import com.fabrica.scheduling.security.AuthenticatedActor;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -24,9 +26,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class PainelVencimentoService {
@@ -64,6 +71,9 @@ public class PainelVencimentoService {
         AuthenticatedActor actor
     ) {
         UUID effectiveFilial = resolveFilialScope(filialId, actor);
+        LocalDate today = LocalDate.now();
+        LocalDate limitDate = today.plusDays(diasAntecedencia);
+
         Specification<InstrumentoSnapshot> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.isTrue(root.get("ativo")));
@@ -76,6 +86,14 @@ public class PainelVencimentoService {
             if (equipamentoCritico != null) {
                 predicates.add(cb.equal(root.get("equipamentoCritico"), equipamentoCritico));
             }
+            if (situacaoPrazo != null) {
+                switch (situacaoPrazo) {
+                    case SEM_CRONOGRAMA -> predicates.add(cb.isNull(root.get("dataProximaCalibracao")));
+                    case ATRASADO -> predicates.add(cb.lessThan(root.get("dataProximaCalibracao"), today));
+                    case CALIBRAR -> predicates.add(cb.between(root.get("dataProximaCalibracao"), today, limitDate));
+                    case NO_PRAZO -> predicates.add(cb.greaterThan(root.get("dataProximaCalibracao"), limitDate));
+                }
+            }
             if (q != null && !q.isBlank()) {
                 String pattern = "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
                 predicates.add(cb.or(
@@ -86,20 +104,56 @@ public class PainelVencimentoService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        List<PainelVencimentoItemResponse> all = instrumentoRepository.findAll(spec, Sort.by("tag")).stream()
-            .map(this::toItemResponse)
-            .filter(item -> situacaoPrazo == null || item.situacaoPrazo() == situacaoPrazo)
-            .toList();
-
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 100);
-        int from = Math.min(safePage * safeSize, all.size());
-        int to = Math.min(from + safeSize, all.size());
-        int totalPages = all.isEmpty() ? 0 : (int) Math.ceil((double) all.size() / safeSize);
+        Page<InstrumentoSnapshot> pageResult = instrumentoRepository.findAll(
+            spec,
+            PageRequest.of(safePage, safeSize, Sort.by("tag"))
+        );
+
+        List<InstrumentoSnapshot> items = pageResult.getContent();
+        if (items.isEmpty()) {
+            return new PageResponse<>(
+                Collections.emptyList(),
+                new PageResponse.PageMeta(
+                    pageResult.getNumber(),
+                    pageResult.getSize(),
+                    pageResult.getTotalElements(),
+                    pageResult.getTotalPages()
+                )
+            );
+        }
+
+        // Batch loading (elimina N+1: apenas 2 queries fixas por página)
+        Set<UUID> vendorIds = items.stream()
+            .map(InstrumentoSnapshot::getTerceirizadaPadraoId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        Map<UUID, String> vendorNames = vendorIds.isEmpty()
+            ? Collections.emptyMap()
+            : terceirizadaRepository.findAllById(vendorIds).stream()
+                .collect(Collectors.toMap(TerceirizadaSnapshot::getId, TerceirizadaSnapshot::getNome));
+
+        Set<UUID> instrumentoIds = items.stream().map(InstrumentoSnapshot::getId).collect(Collectors.toSet());
+        Set<UUID> openBookingIds = agendamentoRepository.findInstrumentoIdsWithOpenBooking(instrumentoIds, TERMINAL_STATUSES);
+
+        List<PainelVencimentoItemResponse> mapped = items.stream()
+            .map(s -> toItemResponse(
+                s,
+                today,
+                s.getTerceirizadaPadraoId() != null ? vendorNames.get(s.getTerceirizadaPadraoId()) : null,
+                openBookingIds.contains(s.getId())
+            ))
+            .toList();
 
         return new PageResponse<>(
-            all.subList(from, to),
-            new PageResponse.PageMeta(safePage, safeSize, all.size(), totalPages)
+            mapped,
+            new PageResponse.PageMeta(
+                pageResult.getNumber(),
+                pageResult.getSize(),
+                pageResult.getTotalElements(),
+                pageResult.getTotalPages()
+            )
         );
     }
 
@@ -134,17 +188,23 @@ public class PainelVencimentoService {
     }
 
     public PainelVencimentoItemResponse toItemResponse(InstrumentoSnapshot s) {
-        LocalDate today = LocalDate.now();
+        String vendorNome = s.getTerceirizadaPadraoId() == null ? null
+            : terceirizadaRepository.findById(s.getTerceirizadaPadraoId())
+                .map(TerceirizadaSnapshot::getNome).orElse(null);
+        boolean open = agendamentoRepository.existsByInstrumentoIdAndStatusNotIn(s.getId(), TERMINAL_STATUSES);
+        return toItemResponse(s, LocalDate.now(), vendorNome, open);
+    }
+
+    private PainelVencimentoItemResponse toItemResponse(
+        InstrumentoSnapshot s,
+        LocalDate today,
+        String vendorNome,
+        boolean open
+    ) {
         Long dias = s.getDataProximaCalibracao() != null
             ? ChronoUnit.DAYS.between(today, s.getDataProximaCalibracao())
             : null;
         SituacaoPrazo situacao = calcularSituacao(dias);
-
-        String vendorNome = s.getTerceirizadaPadraoId() == null ? null
-            : terceirizadaRepository.findById(s.getTerceirizadaPadraoId())
-                .map(TerceirizadaSnapshot::getNome).orElse(null);
-
-        boolean open = agendamentoRepository.existsByInstrumentoIdAndStatusNotIn(s.getId(), TERMINAL_STATUSES);
 
         return new PainelVencimentoItemResponse(
             s.getId(), s.getFilialId(), s.getDepartamentoId(), s.getDepartamentoNome(),

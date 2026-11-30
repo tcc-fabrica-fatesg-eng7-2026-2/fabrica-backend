@@ -173,9 +173,27 @@ public class InstrumentoService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        Page<InstrumentoResponse> result = repository.findAll(spec, PageRequest.of(safePage, safeSize, Sort.by("tag")))
-            .map(this::toResponse);
-        return PageResponse.from(result);
+        Page<Instrumento> pageResult = repository.findAll(spec, PageRequest.of(safePage, safeSize, Sort.by("tag")));
+        List<Instrumento> items = pageResult.getContent();
+        if (items.isEmpty()) {
+            return PageResponse.from(pageResult.map(i -> InstrumentoResponse.from(i, null, null)));
+        }
+
+        var deptoIds = items.stream().map(Instrumento::getDepartamentoId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Map<UUID, String> deptoNames = deptoIds.isEmpty() ? Map.of()
+            : departamentoRepository.findAllById(deptoIds).stream()
+                .collect(java.util.stream.Collectors.toMap(Departamento::getId, Departamento::getNome));
+
+        var vendorIds = items.stream().map(Instrumento::getTerceirizadaPadraoId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Map<UUID, String> vendorNames = vendorIds.isEmpty() ? Map.of()
+            : terceirizadaRepository.findAllById(vendorIds).stream()
+                .collect(java.util.stream.Collectors.toMap(EmpresaTerceirizada::getId, EmpresaTerceirizada::getNome));
+
+        return PageResponse.from(pageResult.map(i -> InstrumentoResponse.from(
+            i,
+            deptoNames.get(i.getDepartamentoId()),
+            i.getTerceirizadaPadraoId() != null ? vendorNames.get(i.getTerceirizadaPadraoId()) : null
+        )));
     }
 
     @Transactional(readOnly = true)

@@ -111,7 +111,8 @@ paths:
         - { name: page, in: query, schema: { type: integer, default: 0 } }
         - { name: size, in: query, schema: { type: integer, default: 20 } }
       responses:
-        "200": { description: Página de integrações }
+        "200":
+          description: Página de integrações no envelope unificado `{data, meta}`
 
   /api/v1/integracoes/logs:
     get:
@@ -126,7 +127,8 @@ paths:
         - { name: page, in: query, schema: { type: integer, default: 0 } }
         - { name: size, in: query, schema: { type: integer, default: 20 } }
       responses:
-        "200": { description: Página de logs de integração }
+        "200":
+          description: Página de logs de integração no envelope unificado `{data, meta}`
 
   /api/v1/integracoes/sincronizar:
     post:

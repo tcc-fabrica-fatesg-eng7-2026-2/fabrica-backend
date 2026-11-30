@@ -139,11 +139,34 @@ public class AgendamentoService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        Page<AgendamentoResponse> result = repository.findAll(
+        Page<AgendamentoCalibracao> pageResult = repository.findAll(
             spec,
             PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"))
-        ).map(this::toResponse);
-        return PageResponse.from(result);
+        );
+        List<AgendamentoCalibracao> items = pageResult.getContent();
+        if (items.isEmpty()) {
+            return PageResponse.from(pageResult.map(a -> AgendamentoResponse.from(a, null, null, null)));
+        }
+
+        var instIds = items.stream().map(AgendamentoCalibracao::getInstrumentoId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Map<UUID, InstrumentoSnapshot> instMap = instIds.isEmpty() ? Map.of()
+            : instrumentoRepository.findAllById(instIds).stream()
+                .collect(java.util.stream.Collectors.toMap(InstrumentoSnapshot::getId, i -> i));
+
+        var vendorIds = items.stream().map(AgendamentoCalibracao::getTerceirizadaId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Map<UUID, String> vendorNames = vendorIds.isEmpty() ? Map.of()
+            : terceirizadaRepository.findAllById(vendorIds).stream()
+                .collect(java.util.stream.Collectors.toMap(TerceirizadaSnapshot::getId, TerceirizadaSnapshot::getNome));
+
+        return PageResponse.from(pageResult.map(a -> {
+            InstrumentoSnapshot inst = instMap.get(a.getInstrumentoId());
+            return AgendamentoResponse.from(
+                a,
+                inst != null ? inst.getTag() : null,
+                inst != null ? inst.getNome() : null,
+                a.getTerceirizadaId() != null ? vendorNames.get(a.getTerceirizadaId()) : null
+            );
+        }));
     }
 
     @Transactional(readOnly = true)
