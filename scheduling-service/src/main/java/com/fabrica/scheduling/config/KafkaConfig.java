@@ -38,6 +38,8 @@ public class KafkaConfig {
     public KafkaTemplate<String, SagaEnvelope> sagaKafkaTemplate(
         ProducerFactory<String, SagaEnvelope> sagaProducerFactory
     ) {
-        return new KafkaTemplate<>(sagaProducerFactory);
+        KafkaTemplate<String, SagaEnvelope> template = new KafkaTemplate<>(sagaProducerFactory);
+        template.setObservationEnabled(true);
+        return template;
     }
 }

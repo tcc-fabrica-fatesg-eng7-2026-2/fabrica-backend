@@ -46,7 +46,7 @@ public class SchedulingCommandsConsumer {
                 bookingService.processBookCommand(eventId, correlationId, payload);
             }
         } catch (Exception ex) {
-            log.warn("Falha ao processar mensagem em scheduling.calibration.commands: {}", ex.getMessage());
+            log.error("Erro crítico ao processar mensagem em scheduling.calibration.commands: {}", ex.getMessage(), ex);
         }
     }
 
@@ -65,7 +65,7 @@ public class SchedulingCommandsConsumer {
                 erpAuditService.registerCalibrationConcluded(eventId, payload);
             }
         } catch (Exception ex) {
-            log.warn("Falha ao processar mensagem em scheduling.calibration.events: {}", ex.getMessage());
+            log.error("Erro crítico ao processar mensagem em scheduling.calibration.events: {}", ex.getMessage(), ex);
         }
     }
 

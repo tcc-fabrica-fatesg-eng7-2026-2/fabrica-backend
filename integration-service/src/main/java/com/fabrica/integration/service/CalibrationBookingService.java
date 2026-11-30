@@ -16,6 +16,9 @@ import com.fabrica.integration.repository.IntegracaoCalibracaoRepository;
 import com.fabrica.integration.repository.LogIntegracaoRepository;
 import com.fabrica.integration.repository.MapeamentoEquipamentoExternoRepository;
 import com.fasterxml.jackson.databind.JsonNode;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,12 +33,15 @@ import java.util.UUID;
 @Service
 public class CalibrationBookingService {
 
+    private static final Logger log = LoggerFactory.getLogger(CalibrationBookingService.class);
+
     private final IntegracaoCalibracaoRepository integracaoRepository;
     private final MapeamentoEquipamentoExternoRepository mapeamentoRepository;
     private final LogIntegracaoRepository logRepository;
     private final EventoProcessadoRepository eventoProcessadoRepository;
     private final MetrikaApiClient metrikaApiClient;
     private final ApplicationEventPublisher eventPublisher;
+    private final MeterRegistry meterRegistry;
 
     public CalibrationBookingService(
         IntegracaoCalibracaoRepository integracaoRepository,
@@ -43,7 +49,8 @@ public class CalibrationBookingService {
         LogIntegracaoRepository logRepository,
         EventoProcessadoRepository eventoProcessadoRepository,
         MetrikaApiClient metrikaApiClient,
-        ApplicationEventPublisher eventPublisher
+        ApplicationEventPublisher eventPublisher,
+        MeterRegistry meterRegistry
     ) {
         this.integracaoRepository = integracaoRepository;
         this.mapeamentoRepository = mapeamentoRepository;
@@ -51,6 +58,7 @@ public class CalibrationBookingService {
         this.eventoProcessadoRepository = eventoProcessadoRepository;
         this.metrikaApiClient = metrikaApiClient;
         this.eventPublisher = eventPublisher;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional
@@ -74,6 +82,7 @@ public class CalibrationBookingService {
         if (existingOpt.isPresent()) {
             StatusIntegracao st = existingOpt.get().getStatus();
             if (st == StatusIntegracao.AGENDADA || st == StatusIntegracao.CERTIFICADO_COLETADO) {
+                meterRegistry.counter("fabrica.integration.bookings", "outcome", "duplicate").increment();
                 markEventProcessed(eventId, "BookExternalCalibrationCommand");
                 return;
             }
@@ -130,6 +139,7 @@ public class CalibrationBookingService {
                 agendamentoId.toString(),
                 IntegrationEnvelope.of("BookingSucceeded", correlationId, outPayload)
             ));
+            meterRegistry.counter("fabrica.integration.bookings", "outcome", "succeeded").increment();
         } catch (Exception ex) {
             Integer statusCode = (ex instanceof MetrikaClientException mce) ? mce.getExternalStatusCode() : 500;
             String sanitizedError = metrikaApiClient.sanitize(ex.getMessage());
@@ -146,6 +156,13 @@ public class CalibrationBookingService {
                 statusCode,
                 "Falha ao abrir calibração externa (tentativa=" + integracao.getTentativas() + "): " + sanitizedError
             );
+            log.error(
+                "Falha definitiva ao abrir calibração externa no Metrika (agendamentoId={}, tag={}, tentativa={}, httpStatus={}): {}",
+                agendamentoId, tag, integracao.getTentativas(), statusCode, sanitizedError
+            );
+
+            meterRegistry.counter("fabrica.integration.bookings", "outcome", "failed").increment();
+            meterRegistry.counter("fabrica.integration.dlq.messages", "reason", classifyFailureReason(statusCode, sanitizedError)).increment();
 
             Map<String, Object> failPayload = new LinkedHashMap<>();
             failPayload.put("agendamentoId", agendamentoId);
@@ -232,5 +249,18 @@ public class CalibrationBookingService {
             return LocalDate.now();
         }
         return LocalDate.parse(value.length() >= 10 ? value.substring(0, 10) : value);
+    }
+
+    private String classifyFailureReason(Integer statusCode, String message) {
+        if (message != null && message.toLowerCase().contains("timeout")) {
+            return "timeout";
+        }
+        if (statusCode != null && statusCode >= 500) {
+            return "http_5xx";
+        }
+        if (statusCode != null && statusCode >= 400) {
+            return "http_4xx";
+        }
+        return "unknown";
     }
 }

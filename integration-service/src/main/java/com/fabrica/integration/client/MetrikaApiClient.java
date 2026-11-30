@@ -2,6 +2,7 @@ package com.fabrica.integration.client;
 
 import com.fabrica.integration.config.MetrikaProperties;
 import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -26,14 +27,19 @@ public class MetrikaApiClient {
     private final AtomicReference<String> cachedToken = new AtomicReference<>(null);
     private final Object authLock = new Object();
 
-    public MetrikaApiClient(MetrikaProperties properties) {
+    @Autowired
+    public MetrikaApiClient(MetrikaProperties properties, RestClient.Builder restClientBuilder) {
         this.properties = properties;
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(properties.getConnectTimeoutMs());
         requestFactory.setReadTimeout(properties.getReadTimeoutMs());
-        this.restClient = RestClient.builder()
+        this.restClient = restClientBuilder
             .requestFactory(requestFactory)
             .build();
+    }
+
+    public MetrikaApiClient(MetrikaProperties properties) {
+        this(properties, RestClient.builder());
     }
 
     public void clearCachedToken() {

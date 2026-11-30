@@ -18,9 +18,9 @@
 
 **Purpose**: Gerenciar versões OpenTelemetry/Micrometer no `pom.xml` pai, adicionar dependências de observabilidade nos 4 microserviços sem acoplamento de domínio e garantir desativação da exportação externa nos perfis `src/test`.
 
-- [ ] T001 Adicionar propriedades e gestão de versões (`opentelemetry-logback-appender-1.0` compatível com `opentelemetry-sdk` do Spring Boot `3.2.0`) no POM agregador raiz em `pom.xml`
-- [ ] T002 [P] Adicionar dependências `spring-boot-starter-actuator`, `micrometer-tracing-bridge-otel`, `opentelemetry-exporter-otlp`, `micrometer-registry-otlp` e `opentelemetry-logback-appender-1.0` em `iam-service/pom.xml`, `equipment-service/pom.xml`, `scheduling-service/pom.xml` e `integration-service/pom.xml`
-- [ ] T003 [P] Atualizar `docker-compose.yml` adicionando rede compartilhada `fabrica-net` para interoperabilidade com as stacks de observabilidade `dev` e `prod` (sem alterar portas existentes `5432`/`9092`) em `docker-compose.yml`
+- [X] T001 Adicionar propriedades e gestão de versões (`opentelemetry-logback-appender-1.0` compatível com `opentelemetry-sdk` do Spring Boot `3.2.0`) no POM agregador raiz em `pom.xml`
+- [X] T002 [P] Adicionar dependências `spring-boot-starter-actuator`, `micrometer-tracing-bridge-otel`, `opentelemetry-exporter-otlp`, `micrometer-registry-otlp` e `opentelemetry-logback-appender-1.0` em `iam-service/pom.xml`, `equipment-service/pom.xml`, `scheduling-service/pom.xml` e `integration-service/pom.xml`
+- [X] T003 [P] Atualizar `docker-compose.yml` adicionando rede compartilhada `fabrica-net` para interoperabilidade com as stacks de observabilidade `dev` e `prod` (sem alterar portas existentes `5432`/`9092`) em `docker-compose.yml`
 
 ---
 
@@ -32,13 +32,13 @@
 
 ### Tests for User Story 1 (TDD — Write FIRST and confirm FAIL) ⚠️
 
-- [ ] T004 [P] [US1] Escrever `ObservabilityTracingConfigTest` validando que `KafkaTemplate` está com `observationEnabled=true`, `MetrikaApiClient` recebe `RestClient.Builder` instrumentado do Spring e o contexto de testes desativa exportação OTLP externa em `integration-service/src/test/java/com/fabrica/integration/observability/ObservabilityTracingConfigTest.java` e `scheduling-service/src/test/java/com/fabrica/scheduling/observability/ObservabilityTracingConfigTest.java`
+- [X] T004 [P] [US1] Escrever `ObservabilityTracingConfigTest` validando que `KafkaTemplate` está com `observationEnabled=true`, `MetrikaApiClient` recebe `RestClient.Builder` instrumentado do Spring e o contexto de testes desativa exportação OTLP externa em `integration-service/src/test/java/com/fabrica/integration/observability/ObservabilityTracingConfigTest.java` e `scheduling-service/src/test/java/com/fabrica/scheduling/observability/ObservabilityTracingConfigTest.java`
 
 ### Implementation for User Story 1
 
-- [ ] T005 [P] [US1] Configurar `management.tracing`, `management.otlp.tracing`, `management.otlp.metrics`, `management.metrics.tags` / resource attributes (`service.name`, `service.namespace`, `service.version`, `deployment.environment`), `spring.kafka.listener.observation-enabled=true` e exposição mínima segura do Actuator (`health` apenas) nos 4 `src/main/resources/application.yml` e desabilitação de exportação externa nos 4 `src/test/resources/application.yml` (`iam-service`, `equipment-service`, `scheduling-service`, `integration-service`)
-- [ ] T006 [P] [US1] Habilitar `template.setObservationEnabled(true)` nos beans `KafkaTemplate` customizados em `iam-service/src/main/java/com/fabrica/iam/config/KafkaProducerConfig.java`, `equipment-service/src/main/java/com/fabrica/equipment/config/KafkaProducerConfig.java`, `scheduling-service/src/main/java/com/fabrica/scheduling/config/KafkaConfig.java` e `integration-service/src/main/java/com/fabrica/integration/config/KafkaConfig.java`
-- [ ] T007 [US1] Refatorar `MetrikaApiClient` para receber `RestClient.Builder` injetado pelo Spring Boot (com construtor conveniente para testes unitários diretos) garantindo spans HTTP de saída e propagação W3C `traceparent` nas chamadas ao Metrika em `integration-service/src/main/java/com/fabrica/integration/client/MetrikaApiClient.java`
+- [X] T005 [P] [US1] Configurar `management.tracing`, `management.otlp.tracing`, `management.otlp.metrics`, `management.metrics.tags` / resource attributes (`service.name`, `service.namespace`, `service.version`, `deployment.environment`), `spring.kafka.listener.observation-enabled=true` e exposição mínima segura do Actuator (`health` apenas) nos 4 `src/main/resources/application.yml` e desabilitação de exportação externa nos 4 `src/test/resources/application.yml` (`iam-service`, `equipment-service`, `scheduling-service`, `integration-service`)
+- [X] T006 [P] [US1] Habilitar `template.setObservationEnabled(true)` nos beans `KafkaTemplate` customizados em `iam-service/src/main/java/com/fabrica/iam/config/KafkaProducerConfig.java`, `equipment-service/src/main/java/com/fabrica/equipment/config/KafkaProducerConfig.java`, `scheduling-service/src/main/java/com/fabrica/scheduling/config/KafkaConfig.java` e `integration-service/src/main/java/com/fabrica/integration/config/KafkaConfig.java`
+- [X] T007 [US1] Refatorar `MetrikaApiClient` para receber `RestClient.Builder` injetado pelo Spring Boot (com construtor conveniente para testes unitários diretos) garantindo spans HTTP de saída e propagação W3C `traceparent` nas chamadas ao Metrika em `integration-service/src/main/java/com/fabrica/integration/client/MetrikaApiClient.java`
 
 ---
 
@@ -50,13 +50,13 @@
 
 ### Tests for User Story 2 (TDD — Write FIRST and confirm FAIL) ⚠️
 
-- [ ] T008 [P] [US2] Escrever `DomainMetricsTest` em `scheduling-service` validando incremento de `fabrica.calibration.monitor.runs`, `fabrica.calibration.bookings.dispatched` e `fabrica.calibration.certificates.validated` no `MeterRegistry` em `scheduling-service/src/test/java/com/fabrica/scheduling/observability/DomainMetricsTest.java`
-- [ ] T009 [P] [US2] Escrever `DomainMetricsTest` em `integration-service` validando incremento de `fabrica.integration.bookings`, `fabrica.integration.dlq.messages`, `fabrica.integration.polling.cycles` e `fabrica.integration.certificates.collected` no `MeterRegistry` em `integration-service/src/test/java/com/fabrica/integration/observability/DomainMetricsTest.java`
+- [X] T008 [P] [US2] Escrever `DomainMetricsTest` em `scheduling-service` validando incremento de `fabrica.calibration.monitor.runs`, `fabrica.calibration.bookings.dispatched` e `fabrica.calibration.certificates.validated` no `MeterRegistry` em `scheduling-service/src/test/java/com/fabrica/scheduling/observability/DomainMetricsTest.java`
+- [X] T009 [P] [US2] Escrever `DomainMetricsTest` em `integration-service` validando incremento de `fabrica.integration.bookings`, `fabrica.integration.dlq.messages`, `fabrica.integration.polling.cycles` e `fabrica.integration.certificates.collected` no `MeterRegistry` em `integration-service/src/test/java/com/fabrica/integration/observability/DomainMetricsTest.java`
 
 ### Implementation for User Story 2
 
-- [ ] T010 [P] [US2] Instrumentar `MeterRegistry` em `VencimentoMonitorService`, `AgendamentoService` e `CertificadoService` emitindo `fabrica.calibration.monitor.runs` (`outcome`), `fabrica.calibration.bookings.dispatched` (`origin`, `status`) e `fabrica.calibration.certificates.validated` (`decision`) em `scheduling-service/src/main/java/com/fabrica/scheduling/service/`
-- [ ] T011 [P] [US2] Instrumentar `MeterRegistry` em `CalibrationBookingService` e `CertificatePollingService` emitindo `fabrica.integration.bookings` (`outcome`), `fabrica.integration.dlq.messages` (`reason`), `fabrica.integration.polling.cycles` (`outcome`) e `fabrica.integration.certificates.collected` (`outcome`) em `integration-service/src/main/java/com/fabrica/integration/service/`
+- [X] T010 [P] [US2] Instrumentar `MeterRegistry` em `VencimentoMonitorService`, `AgendamentoService` e `CertificadoService` emitindo `fabrica.calibration.monitor.runs` (`outcome`), `fabrica.calibration.bookings.dispatched` (`origin`, `status`) e `fabrica.calibration.certificates.validated` (`decision`) em `scheduling-service/src/main/java/com/fabrica/scheduling/service/`
+- [X] T011 [P] [US2] Instrumentar `MeterRegistry` em `CalibrationBookingService` e `CertificatePollingService` emitindo `fabrica.integration.bookings` (`outcome`), `fabrica.integration.dlq.messages` (`reason`), `fabrica.integration.polling.cycles` (`outcome`) e `fabrica.integration.certificates.collected` (`outcome`) em `integration-service/src/main/java/com/fabrica/integration/service/`
 
 ---
 
@@ -68,13 +68,13 @@
 
 ### Tests for User Story 3 (TDD — Write FIRST and confirm FAIL) ⚠️
 
-- [ ] T012 [P] [US3] Escrever `CriticalLogPolicyTest` validando: (1) `logback-spring.xml` presente nos 4 microserviços com `ThresholdFilter` padrão `ERROR` configurável por `OTEL_LOG_LEVEL_THRESHOLD`, (2) eventos `DEBUG`/`INFO`/`WARN` bloqueados e `ERROR` aceitos pelo filtro do appender OTLP, (3) mascaramento de `Bearer <token>`, `password=...`, `secret=...` e `access_token=...` sem vazamento (FR-005, FR-007, SC-003) em `integration-service/src/test/java/com/fabrica/integration/observability/CriticalLogPolicyTest.java`
+- [X] T012 [P] [US3] Escrever `CriticalLogPolicyTest` validando: (1) `logback-spring.xml` presente nos 4 microserviços com `ThresholdFilter` padrão `ERROR` configurável por `OTEL_LOG_LEVEL_THRESHOLD`, (2) eventos `DEBUG`/`INFO`/`WARN` bloqueados e `ERROR` aceitos pelo filtro do appender OTLP, (3) mascaramento de `Bearer <token>`, `password=...`, `secret=...` e `access_token=...` sem vazamento (FR-005, FR-007, SC-003) em `integration-service/src/test/java/com/fabrica/integration/observability/CriticalLogPolicyTest.java`
 
 ### Implementation for User Story 3
 
-- [ ] T013 [P] [US3] Criar `SensitiveDataMaskingConverter` (mascaramento regex de `Bearer`, `password`, `senha`, `secret`, `access_token`, `refresh_token`, `jwt`) e `OtelLogbackConfig` (instalando `OpenTelemetryAppender` sobre `OpenTelemetrySdk` com `OtlpHttpLogRecordExporter` *fail-open* quando `management.otlp.logging.enabled=true`) nos 4 microserviços (`iam-service`, `equipment-service`, `scheduling-service`, `integration-service`)
-- [ ] T014 [P] [US3] Criar `logback-spring.xml` nos 4 microserviços com `CONSOLE` exibindo `[%X{traceId:-},%X{spanId:-}]` sanitizado e `OTEL_CRITICAL` com `ThresholdFilter(${OTEL_LOG_LEVEL_THRESHOLD:-ERROR})` ativo fora do perfil `test` em `{iam,equipment,scheduling,integration}-service/src/main/resources/logback-spring.xml`
-- [ ] T015 [US3] Garantir registro em nível `log.error(...)` sanitizado para falhas definitivas de booking/DLQ, falhas de polling e exceções não tratadas de consumo Kafka em `integration-service` (`CalibrationBookingService`, `CertificatePollingService`, `SchedulingCommandsConsumer`) e `scheduling-service` (`CqrsSnapshotConsumer`, `IntegrationEventConsumer`)
+- [X] T013 [P] [US3] Criar `SensitiveDataMaskingConverter` (mascaramento regex de `Bearer`, `password`, `senha`, `secret`, `access_token`, `refresh_token`, `jwt`) e `OtelLogbackConfig` (instalando `OpenTelemetryAppender` sobre `OpenTelemetrySdk` com `OtlpHttpLogRecordExporter` *fail-open* quando `management.otlp.logging.enabled=true`) nos 4 microserviços (`iam-service`, `equipment-service`, `scheduling-service`, `integration-service`)
+- [X] T014 [P] [US3] Criar `logback-spring.xml` nos 4 microserviços com `CONSOLE` exibindo `[%X{traceId:-},%X{spanId:-}]` sanitizado e `OTEL_CRITICAL` com `ThresholdFilter(${OTEL_LOG_LEVEL_THRESHOLD:-ERROR})` ativo fora do perfil `test` em `{iam,equipment,scheduling,integration}-service/src/main/resources/logback-spring.xml`
+- [X] T015 [US3] Garantir registro em nível `log.error(...)` sanitizado para falhas definitivas de booking/DLQ, falhas de polling e exceções não tratadas de consumo Kafka em `integration-service` (`CalibrationBookingService`, `CertificatePollingService`, `SchedulingCommandsConsumer`) e `scheduling-service` (`CqrsSnapshotConsumer`, `IntegrationEventConsumer`)
 
 ---
 
@@ -86,14 +86,14 @@
 
 ### Tests for User Story 4 (TDD — Write FIRST and confirm FAIL) ⚠️
 
-- [ ] T016 [P] [US4] Escrever `ObservabilityStackConfigTest` validando estruturalmente os YAMLs/JSONs de observabilidade: presença de `docker-compose.observability.dev.yml`, `docker-compose.observability.prod.yml` e `.env.observability.prod.example`; segregação de políticas `dev` (`100%` sampling) vs `prod` (`tail_sampling`, `memory_limiter`, `observability-internal`, `resources.limits`, `${GRAFANA_ADMIN_PASSWORD:?}`); filtro duplo `severity_number < SEVERITY_NUMBER_ERROR` e `transform/redact_secrets` em ambos os `otel-collector-config.yaml`; e validade dos 3 datasources + 2 dashboards JSON do Grafana em `integration-service/src/test/java/com/fabrica/integration/observability/ObservabilityStackConfigTest.java`
+- [X] T016 [P] [US4] Escrever `ObservabilityStackConfigTest` validando estruturalmente os YAMLs/JSONs de observabilidade: presença de `docker-compose.observability.dev.yml`, `docker-compose.observability.prod.yml` e `.env.observability.prod.example`; segregação de políticas `dev` (`100%` sampling) vs `prod` (`tail_sampling`, `memory_limiter`, `observability-internal`, `resources.limits`, `${GRAFANA_ADMIN_PASSWORD:?}`); filtro duplo `severity_number < SEVERITY_NUMBER_ERROR` e `transform/redact_secrets` em ambos os `otel-collector-config.yaml`; e validade dos 3 datasources + 2 dashboards JSON do Grafana em `integration-service/src/test/java/com/fabrica/integration/observability/ObservabilityStackConfigTest.java`
 
 ### Implementation for User Story 4
 
-- [ ] T017 [P] [US4] Criar configurações do ambiente **DEV** em `infra/observability/dev/`: `otel-collector-config.yaml` (OTLP `:4317`/`:4318`, zPages `:55679`, 100% traces → Tempo, metrics → Prometheus OTLP, logs com `filter/logs_error_only` + `transform/redact_secrets` → Loki `/otlp`), `tempo.yaml` (retenção `24h`), `prometheus.yml` e `loki-config.yaml` (retenção `48h`, `allow_structured_metadata: true`)
-- [ ] T018 [P] [US4] Criar configurações do ambiente **PROD** em `infra/observability/prod/`: `otel-collector-config.yaml` (`memory_limiter`, `tail_sampling` 100% erros + 100% latência >= 1s + 15% saudáveis, `filter/logs_error_only`, `transform/redact_secrets`, `batch` + `sending_queue`), `tempo.yaml` (retenção `168h`), `prometheus.yml` e `loki-config.yaml` (retenção `720h`, limites de taxa, `allow_structured_metadata: true`)
-- [ ] T019 [P] [US4] Criar provisionamento do Grafana como código em `infra/observability/grafana/provisioning/`: `datasources/datasources.yaml` (Prometheus com exemplars → Tempo; Tempo com `tracesToLogsV2` → Loki e `tracesToMetrics` → Prometheus; Loki com derived field `trace_id` → Tempo), `dashboards/dashboards.yaml`, `dashboards/fabrica-overview.json` e `dashboards/fabrica-saga-integration.json`
-- [ ] T020 [US4] Criar `docker-compose.observability.dev.yml`, `docker-compose.observability.prod.yml` e `.env.observability.prod.example` na raiz de `fabrica-backend/` conforme `contracts/observability-contracts.yaml` e `data-model.md`
+- [X] T017 [P] [US4] Criar configurações do ambiente **DEV** em `infra/observability/dev/`: `otel-collector-config.yaml` (OTLP `:4317`/`:4318`, zPages `:55679`, 100% traces → Tempo, metrics → Prometheus OTLP, logs com `filter/logs_error_only` + `transform/redact_secrets` → Loki `/otlp`), `tempo.yaml` (retenção `24h`), `prometheus.yml` e `loki-config.yaml` (retenção `48h`, `allow_structured_metadata: true`)
+- [X] T018 [P] [US4] Criar configurações do ambiente **PROD** em `infra/observability/prod/`: `otel-collector-config.yaml` (`memory_limiter`, `tail_sampling` 100% erros + 100% latência >= 1s + 15% saudáveis, `filter/logs_error_only`, `transform/redact_secrets`, `batch` + `sending_queue`), `tempo.yaml` (retenção `168h`), `prometheus.yml` e `loki-config.yaml` (retenção `720h`, limites de taxa, `allow_structured_metadata: true`)
+- [X] T019 [P] [US4] Criar provisionamento do Grafana como código em `infra/observability/grafana/provisioning/`: `datasources/datasources.yaml` (Prometheus com exemplars → Tempo; Tempo com `tracesToLogsV2` → Loki e `tracesToMetrics` → Prometheus; Loki com derived field `trace_id` → Tempo), `dashboards/dashboards.yaml`, `dashboards/fabrica-overview.json` e `dashboards/fabrica-saga-integration.json`
+- [X] T020 [US4] Criar `docker-compose.observability.dev.yml`, `docker-compose.observability.prod.yml` e `.env.observability.prod.example` na raiz de `fabrica-backend/` conforme `contracts/observability-contracts.yaml` e `data-model.md`
 
 ---
 
@@ -101,9 +101,9 @@
 
 **Purpose**: Validação completa via `docker compose config -q` (`dev` e `prod`), execução do `mvn test -B` em todos os 4 microserviços do monorepo e atualização final da documentação empírica no TCC.
 
-- [ ] T021 Executar validação `docker compose -f docker-compose.yml config -q`, `docker compose -f docker-compose.observability.dev.yml config -q` e `docker compose -f docker-compose.observability.prod.yml config -q` (confirmando recusa sem credenciais e aprovação com credenciais)
-- [ ] T022 Executar `mvn test -B` completo nos 4 microserviços do monorepo (`iam-service`, `equipment-service`, `scheduling-service`, `integration-service`) validando 100% de passagem dos 33 testes funcionais + novos testes de observabilidade sem skips
-- [ ] T023 Atualizar documentação empírica da implementação de `005-observabilidade-otel-grafana` em `tcc1/Documentos auxiliares/` (`01-diario-de-bordo-sdd.md`, `04-metricas-consumo-e-qualidade.md`, `05-comparativo-antes-vs-sdd.md` e status `Aceito` em `ADR-005`)
+- [X] T021 Executar validação `docker compose -f docker-compose.yml config -q`, `docker compose -f docker-compose.observability.dev.yml config -q` e `docker compose -f docker-compose.observability.prod.yml config -q` (confirmando recusa sem credenciais e aprovação com credenciais)
+- [X] T022 Executar `mvn test -B` completo nos 4 microserviços do monorepo (`iam-service`, `equipment-service`, `scheduling-service`, `integration-service`) validando 100% de passagem dos 33 testes funcionais + novos testes de observabilidade sem skips
+- [X] T023 Atualizar documentação empírica da implementação de `005-observabilidade-otel-grafana` em `tcc1/Documentos auxiliares/` (`01-diario-de-bordo-sdd.md`, `04-metricas-consumo-e-qualidade.md`, `05-comparativo-antes-vs-sdd.md` e status `Aceito` em `ADR-005`)
 
 ---
 

@@ -22,3 +22,30 @@ jwt:
 equipment:
   kafka:
     enabled: ${EQUIPMENT_KAFKA_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  tracing:
+    enabled: ${OTEL_TRACING_ENABLED:true}
+    sampling:
+      probability: ${OTEL_TRACING_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    metrics:
+      export:
+        enabled: ${OTEL_METRICS_ENABLED:true}
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: ${OTEL_METRICS_STEP:15s}
+    logging:
+      enabled: ${OTEL_LOGGING_ENABLED:true}
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  metrics:
+    tags:
+      service.name: ${spring.application.name}
+      service.namespace: fabrica-backend
+      service.version: 0.1.0-SNAPSHOT
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:dev}

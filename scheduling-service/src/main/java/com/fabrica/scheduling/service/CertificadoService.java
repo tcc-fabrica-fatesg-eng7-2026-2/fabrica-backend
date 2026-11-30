@@ -20,6 +20,7 @@ import com.fabrica.scheduling.repository.CertificadoCalibracaoRepository;
 import com.fabrica.scheduling.repository.InstrumentadorSnapshotRepository;
 import com.fabrica.scheduling.repository.InstrumentoSnapshotRepository;
 import com.fabrica.scheduling.security.AuthenticatedActor;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -45,19 +46,22 @@ public class CertificadoService {
     private final InstrumentoSnapshotRepository instrumentoRepository;
     private final InstrumentadorSnapshotRepository instrumentadorRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final MeterRegistry meterRegistry;
 
     public CertificadoService(
         CertificadoCalibracaoRepository repository,
         AgendamentoCalibracaoRepository agendamentoRepository,
         InstrumentoSnapshotRepository instrumentoRepository,
         InstrumentadorSnapshotRepository instrumentadorRepository,
-        ApplicationEventPublisher eventPublisher
+        ApplicationEventPublisher eventPublisher,
+        MeterRegistry meterRegistry
     ) {
         this.repository = repository;
         this.agendamentoRepository = agendamentoRepository;
         this.instrumentoRepository = instrumentoRepository;
         this.instrumentadorRepository = instrumentadorRepository;
         this.eventPublisher = eventPublisher;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional(readOnly = true)
@@ -155,6 +159,10 @@ public class CertificadoService {
 
         InstrumentoSnapshot snap = instrumentoRepository.findById(savedCert.getInstrumentoId()).orElse(null);
         publishConcludedEvent(savedCert, snap);
+        meterRegistry.counter(
+            "fabrica.calibration.certificates.validated",
+            "decision", savedCert.getStatusValidacao().name()
+        ).increment();
 
         return toResponse(savedCert);
     }

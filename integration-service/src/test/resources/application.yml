@@ -40,3 +40,13 @@ integration:
     retry-delay-ms: 10
     connect-timeout-ms: 1000
     read-timeout-ms: 2000
+
+management:
+  tracing:
+    enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+    logging:
+      enabled: false

@@ -13,6 +13,10 @@ import com.fabrica.integration.messaging.IntegrationMessage;
 import com.fabrica.integration.messaging.IntegrationTopic;
 import com.fabrica.integration.repository.IntegracaoCalibracaoRepository;
 import com.fabrica.integration.repository.LogIntegracaoRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -30,6 +34,8 @@ import java.util.UUID;
 @Service
 public class CertificatePollingService {
 
+    private static final Logger log = LoggerFactory.getLogger(CertificatePollingService.class);
+
     private enum PollOutcome {
         COLLECTED,
         PENDING,
@@ -40,6 +46,7 @@ public class CertificatePollingService {
     private final LogIntegracaoRepository logRepository;
     private final MetrikaApiClient metrikaApiClient;
     private final ApplicationEventPublisher eventPublisher;
+    private final MeterRegistry meterRegistry;
     private final TransactionTemplate requiresNewTx;
     private final boolean pollingEnabled;
 
@@ -48,6 +55,7 @@ public class CertificatePollingService {
         LogIntegracaoRepository logRepository,
         MetrikaApiClient metrikaApiClient,
         ApplicationEventPublisher eventPublisher,
+        MeterRegistry meterRegistry,
         PlatformTransactionManager transactionManager,
         @Value("${integration.polling.enabled:true}") boolean pollingEnabled
     ) {
@@ -55,6 +63,7 @@ public class CertificatePollingService {
         this.logRepository = logRepository;
         this.metrikaApiClient = metrikaApiClient;
         this.eventPublisher = eventPublisher;
+        this.meterRegistry = meterRegistry;
         this.requiresNewTx = new TransactionTemplate(transactionManager);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.pollingEnabled = pollingEnabled;
@@ -69,6 +78,7 @@ public class CertificatePollingService {
     }
 
     public SincronizacaoResumoResponse sincronizarCertificados() {
+        Timer.Sample sample = Timer.start(meterRegistry);
         List<IntegracaoCalibracao> abertas = integracaoRepository.findByStatusOrderByCreatedAtAsc(StatusIntegracao.AGENDADA);
         int consultadas = abertas.size();
         int coletados = 0;
@@ -78,11 +88,25 @@ public class CertificatePollingService {
         for (IntegracaoCalibracao item : abertas) {
             PollOutcome outcome = processItemIsolated(item.getId());
             switch (outcome) {
-                case COLLECTED -> coletados++;
-                case PENDING -> pendentes++;
-                case ERROR -> erros++;
+                case COLLECTED -> {
+                    coletados++;
+                    meterRegistry.counter("fabrica.integration.certificates.collected", "outcome", "collected").increment();
+                }
+                case PENDING -> {
+                    pendentes++;
+                    meterRegistry.counter("fabrica.integration.certificates.collected", "outcome", "pending").increment();
+                }
+                case ERROR -> {
+                    erros++;
+                    meterRegistry.counter("fabrica.integration.certificates.collected", "outcome", "error").increment();
+                }
             }
         }
+
+        String cycleOutcome = erros > 0 ? "partial_error" : "success";
+        sample.stop(Timer.builder("fabrica.integration.polling.cycles")
+            .tag("outcome", cycleOutcome)
+            .register(meterRegistry));
 
         return new SincronizacaoResumoResponse(consultadas, coletados, pendentes, erros, Instant.now());
     }
@@ -169,6 +193,10 @@ public class CertificatePollingService {
                         false,
                         code,
                         "Erro isolado ao consultar calibração externa " + item.getExternalCalibrationId() + ": " + sanitized
+                    );
+                    log.error(
+                        "Erro isolado no polling de certificado (agendamentoId={}, externalCalibrationId={}, httpStatus={}): {}",
+                        item.getAgendamentoId(), item.getExternalCalibrationId(), code, sanitized
                     );
                     return PollOutcome.ERROR;
                 }

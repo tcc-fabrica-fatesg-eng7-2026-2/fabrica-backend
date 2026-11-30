@@ -38,6 +38,8 @@ public class KafkaProducerConfig {
     public KafkaTemplate<String, EquipmentDomainEvent> equipmentEventKafkaTemplate(
         ProducerFactory<String, EquipmentDomainEvent> equipmentEventProducerFactory
     ) {
-        return new KafkaTemplate<>(equipmentEventProducerFactory);
+        KafkaTemplate<String, EquipmentDomainEvent> template = new KafkaTemplate<>(equipmentEventProducerFactory);
+        template.setObservationEnabled(true);
+        return template;
     }
 }

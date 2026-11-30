@@ -28,3 +28,13 @@ iam:
   kafka:
     enabled: false
     technician-events-topic: iam.technician.events
+
+management:
+  tracing:
+    enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+    logging:
+      enabled: false

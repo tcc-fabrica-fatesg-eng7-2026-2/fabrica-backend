@@ -20,6 +20,7 @@ import com.fabrica.scheduling.repository.AgendamentoCalibracaoRepository;
 import com.fabrica.scheduling.repository.InstrumentoSnapshotRepository;
 import com.fabrica.scheduling.repository.TerceirizadaSnapshotRepository;
 import com.fabrica.scheduling.security.AuthenticatedActor;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -47,17 +48,20 @@ public class AgendamentoService {
     private final InstrumentoSnapshotRepository instrumentoRepository;
     private final TerceirizadaSnapshotRepository terceirizadaRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final MeterRegistry meterRegistry;
 
     public AgendamentoService(
         AgendamentoCalibracaoRepository repository,
         InstrumentoSnapshotRepository instrumentoRepository,
         TerceirizadaSnapshotRepository terceirizadaRepository,
-        ApplicationEventPublisher eventPublisher
+        ApplicationEventPublisher eventPublisher,
+        MeterRegistry meterRegistry
     ) {
         this.repository = repository;
         this.instrumentoRepository = instrumentoRepository;
         this.terceirizadaRepository = terceirizadaRepository;
         this.eventPublisher = eventPublisher;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional
@@ -97,6 +101,11 @@ public class AgendamentoService {
         }
 
         AgendamentoCalibracao saved = repository.saveAndFlush(ag);
+        meterRegistry.counter(
+            "fabrica.calibration.bookings.dispatched",
+            "origin", saved.getTipoOrigem().name(),
+            "status", saved.getStatus().name()
+        ).increment();
         if (sendNow) {
             publishBookCommand(saved, inst);
         }

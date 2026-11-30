@@ -29,3 +29,13 @@ scheduling:
   monitor:
     enabled: false
     dias-antecedencia: 30
+
+management:
+  tracing:
+    enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+    logging:
+      enabled: false

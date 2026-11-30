@@ -19,3 +19,13 @@ jwt:
 equipment:
   kafka:
     enabled: false
+
+management:
+  tracing:
+    enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+    logging:
+      enabled: false

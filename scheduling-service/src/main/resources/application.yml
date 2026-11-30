@@ -15,6 +15,8 @@ spring:
     open-in-view: false
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    listener:
+      observation-enabled: true
     consumer:
       group-id: scheduling-service
       auto-offset-reset: earliest
@@ -31,3 +33,30 @@ scheduling:
     enabled: ${SCHEDULING_MONITOR_ENABLED:true}
     dias-antecedencia: ${SCHEDULING_DIAS_ANTECEDENCIA:30}
     cron: ${SCHEDULING_MONITOR_CRON:0 0 6 * * *}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  tracing:
+    enabled: ${OTEL_TRACING_ENABLED:true}
+    sampling:
+      probability: ${OTEL_TRACING_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    metrics:
+      export:
+        enabled: ${OTEL_METRICS_ENABLED:true}
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: ${OTEL_METRICS_STEP:15s}
+    logging:
+      enabled: ${OTEL_LOGGING_ENABLED:true}
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  metrics:
+    tags:
+      service.name: ${spring.application.name}
+      service.namespace: fabrica-backend
+      service.version: 0.1.0-SNAPSHOT
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:dev}

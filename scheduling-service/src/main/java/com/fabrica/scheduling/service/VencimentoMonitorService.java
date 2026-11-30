@@ -9,6 +9,9 @@ import com.fabrica.scheduling.dto.MonitoramentoExecucaoResponse;
 import com.fabrica.scheduling.repository.AgendamentoCalibracaoRepository;
 import com.fabrica.scheduling.repository.InstrumentoSnapshotRepository;
 import com.fabrica.scheduling.repository.TerceirizadaSnapshotRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -21,10 +24,13 @@ import java.util.List;
 @Service
 public class VencimentoMonitorService {
 
+    private static final Logger log = LoggerFactory.getLogger(VencimentoMonitorService.class);
+
     private final InstrumentoSnapshotRepository instrumentoRepository;
     private final TerceirizadaSnapshotRepository terceirizadaRepository;
     private final AgendamentoCalibracaoRepository agendamentoRepository;
     private final AgendamentoService agendamentoService;
+    private final MeterRegistry meterRegistry;
     private final int diasAntecedencia;
     private final boolean monitorEnabled;
 
@@ -33,6 +39,7 @@ public class VencimentoMonitorService {
         TerceirizadaSnapshotRepository terceirizadaRepository,
         AgendamentoCalibracaoRepository agendamentoRepository,
         AgendamentoService agendamentoService,
+        MeterRegistry meterRegistry,
         @Value("${scheduling.monitor.dias-antecedencia:30}") int diasAntecedencia,
         @Value("${scheduling.monitor.enabled:true}") boolean monitorEnabled
     ) {
@@ -40,6 +47,7 @@ public class VencimentoMonitorService {
         this.terceirizadaRepository = terceirizadaRepository;
         this.agendamentoRepository = agendamentoRepository;
         this.agendamentoService = agendamentoService;
+        this.meterRegistry = meterRegistry;
         this.diasAntecedencia = diasAntecedencia;
         this.monitorEnabled = monitorEnabled;
     }
@@ -87,6 +95,11 @@ public class VencimentoMonitorService {
                 ag.setStatus(StatusAgendamento.SOLICITACAO_ENVIADA);
                 AgendamentoCalibracao saved = agendamentoRepository.saveAndFlush(ag);
                 agendamentoService.publishBookCommand(saved, inst);
+                meterRegistry.counter(
+                    "fabrica.calibration.bookings.dispatched",
+                    "origin", TipoOrigemAgendamento.AUTOMATICO.name(),
+                    "status", StatusAgendamento.SOLICITACAO_ENVIADA.name()
+                ).increment();
                 criadosAuto++;
             } else {
                 ag.setStatus(StatusAgendamento.PENDENTE_APROVACAO);
@@ -94,10 +107,16 @@ public class VencimentoMonitorService {
                     ag.setObservacao("Fallback para aprovação manual: empresa terceirizada padrão ausente ou inativa.");
                 }
                 agendamentoRepository.saveAndFlush(ag);
+                meterRegistry.counter(
+                    "fabrica.calibration.bookings.dispatched",
+                    "origin", TipoOrigemAgendamento.AUTOMATICO.name(),
+                    "status", StatusAgendamento.PENDENTE_APROVACAO.name()
+                ).increment();
                 criadosPendentes++;
             }
         }
 
+        meterRegistry.counter("fabrica.calibration.monitor.runs", "outcome", "success").increment();
         return new MonitoramentoExecucaoResponse(
             candidatos.size(),
             criadosAuto,
