@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fabrica.local/schemas/integration.events/v1.json",
+  "title": "IntegrationKafkaMessage",
+  "description": "Eventos produzidos pelo integration-service em integration.calibration.events e integration.calibration.dlq (alinhados ao contrato da Spec 003).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "occurredAt", "correlationId", "schemaVersion", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": {
+      "type": "string",
+      "enum": ["BookingSucceeded", "BookingFailed", "CertificateCollected", "BookingDeadLetter"]
+    },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "payload": {
+      "type": "object",
+      "required": ["agendamentoId", "filialId", "instrumentoId"],
+      "properties": {
+        "agendamentoId": { "type": "string", "format": "uuid" },
+        "filialId": { "type": "string", "format": "uuid" },
+        "instrumentoId": { "type": "string", "format": "uuid" },
+        "externalCalibrationId": { "type": ["string", "null"] },
+        "externalEquipmentId": { "type": ["string", "null"] },
+        "motivoFalha": { "type": ["string", "null"] },
+        "numeroCertificado": { "type": ["string", "null"] },
+        "dataCalibracao": { "type": ["string", "null"], "format": "date" },
+        "dataEmissaoCertificado": { "type": ["string", "null"], "format": "date" },
+        "conformidadeExterna": { "type": ["string", "null"] },
+        "urlPdfExterno": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
