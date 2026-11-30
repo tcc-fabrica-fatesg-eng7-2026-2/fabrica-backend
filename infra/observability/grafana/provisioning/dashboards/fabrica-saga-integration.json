@@ -62,13 +62,13 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Duração dos Ciclos de Polling Metrika (s)",
+      "title": "Duração dos Ciclos de Polling Metrika (ms)",
       "datasource": { "type": "prometheus", "uid": "fabrica-prometheus" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(fabrica_integration_polling_cycles_seconds_sum[5m]) / rate(fabrica_integration_polling_cycles_seconds_count[5m])",
+          "expr": "rate(fabrica_integration_polling_cycles_milliseconds_sum[5m]) / rate(fabrica_integration_polling_cycles_milliseconds_count[5m])",
           "legendFormat": "média {{outcome}}"
         }
       ]

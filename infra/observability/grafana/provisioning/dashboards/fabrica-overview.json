@@ -16,7 +16,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (service_name) (rate(http_server_requests_seconds_count[5m]))",
+          "expr": "sum by (service_name) (rate(http_server_requests_milliseconds_count[5m]))",
           "legendFormat": "{{service_name}}"
         }
       ]
@@ -30,7 +30,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (service_name) (rate(http_server_requests_seconds_count{status=~\"5..\"}[5m]))",
+          "expr": "sum by (service_name) (rate(http_server_requests_milliseconds_count{status=~\"5..\"}[5m]))",
           "legendFormat": "{{service_name}} 5xx"
         }
       ]
@@ -38,13 +38,13 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Latência HTTP p95 por Serviço (s)",
+      "title": "Latência HTTP p95 por Serviço (ms)",
       "datasource": { "type": "prometheus", "uid": "fabrica-prometheus" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, service_name) (rate(http_server_requests_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, service_name) (rate(http_server_requests_milliseconds_bucket[5m])))",
           "legendFormat": "p95 {{service_name}}"
         }
       ]

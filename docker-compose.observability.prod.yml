@@ -66,7 +66,7 @@ services:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
       - "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}"
-      - "--web.enable-otlp-receiver"
+      - "--enable-feature=otlp-write-receiver"
       - "--enable-feature=exemplar-storage"
     restart: unless-stopped
     volumes:
