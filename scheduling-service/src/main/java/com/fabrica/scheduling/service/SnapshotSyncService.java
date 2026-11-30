@@ -1,0 +1,156 @@
+package com.fabrica.scheduling.service;
+
+import com.fabrica.scheduling.domain.DepartamentoSnapshot;
+import com.fabrica.scheduling.domain.EventoProcessado;
+import com.fabrica.scheduling.domain.InstrumentadorSnapshot;
+import com.fabrica.scheduling.domain.InstrumentoSnapshot;
+import com.fabrica.scheduling.domain.TerceirizadaSnapshot;
+import com.fabrica.scheduling.repository.DepartamentoSnapshotRepository;
+import com.fabrica.scheduling.repository.EventoProcessadoRepository;
+import com.fabrica.scheduling.repository.InstrumentadorSnapshotRepository;
+import com.fabrica.scheduling.repository.InstrumentoSnapshotRepository;
+import com.fabrica.scheduling.repository.TerceirizadaSnapshotRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Service
+public class SnapshotSyncService {
+
+    private final InstrumentoSnapshotRepository instrumentoRepository;
+    private final DepartamentoSnapshotRepository departamentoRepository;
+    private final TerceirizadaSnapshotRepository terceirizadaRepository;
+    private final InstrumentadorSnapshotRepository instrumentadorRepository;
+    private final EventoProcessadoRepository eventoProcessadoRepository;
+
+    public SnapshotSyncService(
+        InstrumentoSnapshotRepository instrumentoRepository,
+        DepartamentoSnapshotRepository departamentoRepository,
+        TerceirizadaSnapshotRepository terceirizadaRepository,
+        InstrumentadorSnapshotRepository instrumentadorRepository,
+        EventoProcessadoRepository eventoProcessadoRepository
+    ) {
+        this.instrumentoRepository = instrumentoRepository;
+        this.departamentoRepository = departamentoRepository;
+        this.terceirizadaRepository = terceirizadaRepository;
+        this.instrumentadorRepository = instrumentadorRepository;
+        this.eventoProcessadoRepository = eventoProcessadoRepository;
+    }
+
+    @Transactional
+    public void handleInstrumentEvent(UUID eventId, String eventType, JsonNode payload) {
+        if (alreadyProcessed(eventId)) return;
+
+        UUID id = UUID.fromString(payload.get("id").asText());
+        InstrumentoSnapshot snap = instrumentoRepository.findById(id).orElseGet(() -> {
+            InstrumentoSnapshot created = new InstrumentoSnapshot();
+            created.setId(id);
+            return created;
+        });
+
+        snap.setFilialId(UUID.fromString(payload.get("filialId").asText()));
+        snap.setDepartamentoId(UUID.fromString(payload.get("departamentoId").asText()));
+        snap.setDepartamentoNome(textOrNull(payload, "departamentoNome"));
+        String vendorStr = textOrNull(payload, "terceirizadaPadraoId");
+        snap.setTerceirizadaPadraoId(vendorStr != null ? UUID.fromString(vendorStr) : null);
+        snap.setTag(payload.get("tag").asText());
+        snap.setNome(payload.get("nome").asText());
+        snap.setLocalizacao(textOrNull(payload, "localizacao"));
+        snap.setUnidadeMedida(textOrNull(payload, "unidadeMedida"));
+        snap.setClassificacao(textOrNull(payload, "classificacao"));
+        if (payload.has("equipamentoCritico") && !payload.get("equipamentoCritico").isNull()) {
+            snap.setEquipamentoCritico(payload.get("equipamentoCritico").asBoolean());
+        }
+        snap.setFrequencia(textOrNull(payload, "frequencia"));
+        if (payload.has("periodicidadeDias") && !payload.get("periodicidadeDias").isNull()) {
+            snap.setPeriodicidadeDias(payload.get("periodicidadeDias").asInt());
+        }
+        if (payload.has("agendamentoAutomatico") && !payload.get("agendamentoAutomatico").isNull()) {
+            snap.setAgendamentoAutomatico(payload.get("agendamentoAutomatico").asBoolean());
+        }
+        snap.setAtivo(payload.get("ativo").asBoolean());
+        snap.setUpdatedAt(Instant.now());
+
+        instrumentoRepository.saveAndFlush(snap);
+        markProcessed(eventId, eventType);
+    }
+
+    @Transactional
+    public void handleDepartmentEvent(UUID eventId, String eventType, JsonNode payload) {
+        if (alreadyProcessed(eventId)) return;
+
+        UUID id = UUID.fromString(payload.get("id").asText());
+        DepartamentoSnapshot snap = departamentoRepository.findById(id).orElseGet(() -> {
+            DepartamentoSnapshot created = new DepartamentoSnapshot();
+            created.setId(id);
+            return created;
+        });
+        snap.setFilialId(UUID.fromString(payload.get("filialId").asText()));
+        snap.setNome(payload.get("nome").asText());
+        snap.setAtivo(payload.get("ativo").asBoolean());
+        snap.setUpdatedAt(Instant.now());
+
+        departamentoRepository.saveAndFlush(snap);
+        markProcessed(eventId, eventType);
+    }
+
+    @Transactional
+    public void handleVendorEvent(UUID eventId, String eventType, JsonNode payload) {
+        if (alreadyProcessed(eventId)) return;
+
+        UUID id = UUID.fromString(payload.get("id").asText());
+        TerceirizadaSnapshot snap = terceirizadaRepository.findById(id).orElseGet(() -> {
+            TerceirizadaSnapshot created = new TerceirizadaSnapshot();
+            created.setId(id);
+            return created;
+        });
+        snap.setNome(payload.get("nome").asText());
+        snap.setCnpj(textOrNull(payload, "cnpj"));
+        snap.setCodigoExterno(textOrNull(payload, "codigoExterno"));
+        snap.setAtivo(payload.get("ativo").asBoolean());
+        snap.setUpdatedAt(Instant.now());
+
+        terceirizadaRepository.saveAndFlush(snap);
+        markProcessed(eventId, eventType);
+    }
+
+    @Transactional
+    public void handleTechnicianEvent(UUID eventId, String eventType, JsonNode payload) {
+        if (alreadyProcessed(eventId)) return;
+
+        UUID id = UUID.fromString(payload.get("id").asText());
+        InstrumentadorSnapshot snap = instrumentadorRepository.findById(id).orElseGet(() -> {
+            InstrumentadorSnapshot created = new InstrumentadorSnapshot();
+            created.setId(id);
+            return created;
+        });
+        snap.setNome(payload.get("nome").asText());
+        snap.setMatricula(textOrNull(payload, "matricula"));
+        snap.setEmail(textOrNull(payload, "email"));
+        snap.setLogin(payload.get("login").asText());
+        snap.setRole(payload.get("role").asText());
+        snap.setFilialId(payload.get("filialId").asText());
+        snap.setAtivo(payload.get("ativo").asBoolean());
+        snap.setUpdatedAt(Instant.now());
+
+        instrumentadorRepository.saveAndFlush(snap);
+        markProcessed(eventId, eventType);
+    }
+
+    private boolean alreadyProcessed(UUID eventId) {
+        return eventId != null && eventoProcessadoRepository.existsById(eventId);
+    }
+
+    private void markProcessed(UUID eventId, String eventType) {
+        if (eventId != null) {
+            eventoProcessadoRepository.saveAndFlush(new EventoProcessado(eventId, eventType, Instant.now()));
+        }
+    }
+
+    private String textOrNull(JsonNode node, String field) {
+        return node.has(field) && !node.get(field).isNull() ? node.get(field).asText() : null;
+    }
+}
