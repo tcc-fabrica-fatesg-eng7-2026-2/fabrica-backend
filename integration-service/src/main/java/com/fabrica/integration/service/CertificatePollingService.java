@@ -15,6 +15,7 @@ import com.fabrica.integration.repository.IntegracaoCalibracaoRepository;
 import com.fabrica.integration.repository.LogIntegracaoRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -70,6 +71,7 @@ public class CertificatePollingService {
     }
 
     @Scheduled(cron = "${integration.polling.cron:0 */15 * * * *}")
+    @SchedulerLock(name = "integration_certificate_polling", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
     public void scheduledSync() {
         if (!pollingEnabled) {
             return;

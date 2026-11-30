@@ -10,6 +10,11 @@ spring:
     hibernate:
       ddl-auto: create-drop
     open-in-view: false
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: always
   kafka:
     bootstrap-servers: ${spring.embedded.kafka.brokers:localhost:9092}
     listener:

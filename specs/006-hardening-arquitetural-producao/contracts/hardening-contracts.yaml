@@ -1,0 +1,65 @@
+contractVersion: "1.0.0"
+feature: "006-hardening-arquitetural-producao"
+
+restStandards:
+  paginationEnvelope:
+    appliesTo: ["iam-service", "equipment-service", "scheduling-service", "integration-service"]
+    shape:
+      data: "array"
+      meta:
+        page: "integer"
+        size: "integer"
+        totalElements: "integer"
+        totalPages: "integer"
+  unhandledError500:
+    contentType: "application/problem+json"
+    status: 500
+    type: "https://fabrica.local/problems/internal-error"
+    title: "Erro interno do servidor"
+    mustNotExposeStackTraceOrSecrets: true
+  cors:
+    property: "app.cors.allowed-origins"
+    allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    allowedHeaders: ["Authorization", "Content-Type", "X-Correlation-Id", "traceparent", "tracestate"]
+  operationalRbac:
+    - endpoint: "POST /api/v1/monitoramento/executar"
+      service: "scheduling-service"
+      requiredRole: "ADMINISTRADOR"
+    - endpoint: "POST /api/v1/integracoes/sincronizar"
+      service: "integration-service"
+      requiredRole: "ADMINISTRADOR"
+
+messagingReliability:
+  outbox:
+    services: ["scheduling-service", "integration-service"]
+    table: "outbox_events"
+    statuses: ["PENDING", "PUBLISHED", "FAILED"]
+  publishFailureMetric: "fabrica.kafka.publish.errors"
+  consumerErrorHandling:
+    mechanism: "DefaultErrorHandler + DeadLetterPublishingRecoverer"
+    dltSuffix: ".DLT"
+    services: ["scheduling-service", "integration-service"]
+  cqrsOutOfOrderProtection:
+    service: "scheduling-service"
+    comparisonField: "updatedAt"
+
+productionHardening:
+  profile: "prod"
+  ddlAuto: "validate"
+  flywayEnabled: true
+  requiredEnvVarsWithoutDefault:
+    - "JWT_SECRET"
+    - "DB_PASSWORD"
+  iamProdAccessTokenExpirationMs: 900000
+  distributedSchedulerLock:
+    library: "ShedLock (JDBC)"
+    table: "shedlock"
+    protectedJobs:
+      - "scheduling_vencimento_monitor"
+      - "scheduling_outbox_relay"
+      - "integration_certificate_polling"
+      - "integration_outbox_relay"
+  containers:
+    nonRootUser: "fabrica"
+    baseRuntimeImage: "eclipse-temurin:21-jre-alpine"
+  ciWorkflow: ".github/workflows/ci.yml"

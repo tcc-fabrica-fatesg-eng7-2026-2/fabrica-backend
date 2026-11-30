@@ -83,13 +83,14 @@ class IntegracaoControllerTest {
             .andExpect(status().isUnauthorized())
             .andExpect(content().contentTypeCompatibleWith("application/problem+json"));
 
-        // Usuário da Filial A vê apenas Filial A
+        // Usuário da Filial A vê apenas Filial A (envelope unificado {data, meta})
         String tokenA = TestJwtFactory.instrumentador(UUID.randomUUID(), filialA);
         mockMvc.perform(get("/api/v1/integracoes/status")
                 .header("Authorization", "Bearer " + tokenA))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.content", hasSize(1)))
-            .andExpect(jsonPath("$.content[0].instrumentoTag").value("TAG-A1"));
+            .andExpect(jsonPath("$.data", hasSize(1)))
+            .andExpect(jsonPath("$.data[0].instrumentoTag").value("TAG-A1"))
+            .andExpect(jsonPath("$.meta.totalElements").value(1));
 
         // Usuário da Filial A tentando filtrar Filial B -> 403 RFC 7807
         mockMvc.perform(get("/api/v1/integracoes/status")
@@ -102,8 +103,9 @@ class IntegracaoControllerTest {
         mockMvc.perform(get("/api/v1/integracoes/logs")
                 .header("Authorization", "Bearer " + tokenA))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.content", hasSize(1)))
-            .andExpect(jsonPath("$.content[0].tipoOperacao").value("BOOKING_SENT"))
+            .andExpect(jsonPath("$.data", hasSize(1)))
+            .andExpect(jsonPath("$.data[0].tipoOperacao").value("BOOKING_SENT"))
+            .andExpect(jsonPath("$.meta.totalElements").value(1))
             .andExpect(content().string(not(containsString("calibre123"))));
 
         // Usuário da Filial A tentando consultar logs da Filial B -> 403
@@ -116,7 +118,8 @@ class IntegracaoControllerTest {
         mockMvc.perform(get("/api/v1/integracoes/status")
                 .header("Authorization", "Bearer " + TestJwtFactory.globalAdmin()))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.content", hasSize(2)));
+            .andExpect(jsonPath("$.data", hasSize(2)))
+            .andExpect(jsonPath("$.meta.totalElements").value(2));
     }
 
     @Test

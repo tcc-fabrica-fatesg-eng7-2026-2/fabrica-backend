@@ -3,8 +3,6 @@ package com.fabrica.scheduling.messaging;
 import com.fabrica.scheduling.service.SnapshotSyncService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -12,8 +10,6 @@ import java.util.UUID;
 
 @Component
 public class CqrsSnapshotConsumer {
-
-    private static final Logger log = LoggerFactory.getLogger(CqrsSnapshotConsumer.class);
 
     private final ObjectMapper objectMapper;
     private final SnapshotSyncService syncService;
@@ -24,43 +20,27 @@ public class CqrsSnapshotConsumer {
     }
 
     @KafkaListener(topics = "equipment.instrument.events")
-    public void onInstrumentEvent(String rawMessage) {
-        try {
-            JsonNode root = objectMapper.readTree(rawMessage);
-            syncService.handleInstrumentEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
-        } catch (Exception ex) {
-            log.error("Erro crítico ao processar evento CQRS de instrumento: {}", ex.getMessage(), ex);
-        }
+    public void onInstrumentEvent(String rawMessage) throws Exception {
+        JsonNode root = objectMapper.readTree(rawMessage);
+        syncService.handleInstrumentEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
     }
 
     @KafkaListener(topics = "equipment.department.events")
-    public void onDepartmentEvent(String rawMessage) {
-        try {
-            JsonNode root = objectMapper.readTree(rawMessage);
-            syncService.handleDepartmentEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
-        } catch (Exception ex) {
-            log.error("Erro crítico ao processar evento CQRS de departamento: {}", ex.getMessage(), ex);
-        }
+    public void onDepartmentEvent(String rawMessage) throws Exception {
+        JsonNode root = objectMapper.readTree(rawMessage);
+        syncService.handleDepartmentEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
     }
 
     @KafkaListener(topics = "equipment.vendor.events")
-    public void onVendorEvent(String rawMessage) {
-        try {
-            JsonNode root = objectMapper.readTree(rawMessage);
-            syncService.handleVendorEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
-        } catch (Exception ex) {
-            log.error("Erro crítico ao processar evento CQRS de terceirizada: {}", ex.getMessage(), ex);
-        }
+    public void onVendorEvent(String rawMessage) throws Exception {
+        JsonNode root = objectMapper.readTree(rawMessage);
+        syncService.handleVendorEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
     }
 
     @KafkaListener(topics = "iam.technician.events")
-    public void onTechnicianEvent(String rawMessage) {
-        try {
-            JsonNode root = objectMapper.readTree(rawMessage);
-            syncService.handleTechnicianEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
-        } catch (Exception ex) {
-            log.error("Erro crítico ao processar evento CQRS de instrumentador: {}", ex.getMessage(), ex);
-        }
+    public void onTechnicianEvent(String rawMessage) throws Exception {
+        JsonNode root = objectMapper.readTree(rawMessage);
+        syncService.handleTechnicianEvent(extractEventId(root), root.get("eventType").asText(), root.get("payload"));
     }
 
     private UUID extractEventId(JsonNode root) {

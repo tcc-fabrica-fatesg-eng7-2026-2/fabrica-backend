@@ -10,6 +10,7 @@ import com.fabrica.scheduling.repository.AgendamentoCalibracaoRepository;
 import com.fabrica.scheduling.repository.InstrumentoSnapshotRepository;
 import com.fabrica.scheduling.repository.TerceirizadaSnapshotRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,6 +54,7 @@ public class VencimentoMonitorService {
     }
 
     @Scheduled(cron = "${scheduling.monitor.cron:0 0 6 * * *}")
+    @SchedulerLock(name = "scheduling_vencimento_monitor", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
     public void executarAgendado() {
         if (!monitorEnabled) {
             return;

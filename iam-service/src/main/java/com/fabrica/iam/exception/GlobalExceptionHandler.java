@@ -1,6 +1,9 @@
 package com.fabrica.iam.exception;
 
+import com.fabrica.platform.exception.ProblemDetailFactory;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -18,6 +21,7 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
     private static final String PROBLEM_BASE = "https://fabrica.local/problems/";
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -125,6 +129,12 @@ public class GlobalExceptionHandler {
             )));
         }
         return problemResponse(problem, status);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ProblemDetail> handleUnexpected(Exception ex, HttpServletRequest request) {
+        log.error("Erro interno inesperado em {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage(), ex);
+        return ProblemDetailFactory.internalServerError(request.getRequestURI());
     }
 
     private ProblemDetail buildProblem(HttpStatus status, String typeSlug, String title, String detail, String instance) {
