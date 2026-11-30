@@ -1,0 +1,580 @@
+openapi: 3.1.0
+info:
+  title: Fabrica Backend — IAM & Instrumentadores API
+  version: 1.0.0
+  description: >
+    Contrato REST do microserviço iam-service para autenticação JWT, renovação de sessão,
+    verificação de disponibilidade e gestão (CRUD com inativação lógica) de instrumentadores.
+    Erros seguem estritamente a RFC 7807 (application/problem+json).
+servers:
+  - url: http://localhost:8081
+    description: Ambiente local de desenvolvimento (iam-service)
+
+tags:
+  - name: Health
+    description: Verificação pública de disponibilidade do serviço
+  - name: Auth
+    description: Autenticação, renovação de sessão e perfil do usuário autenticado
+  - name: Instrumentadores
+    description: Cadastro e gestão de instrumentadores com RBAC e isolamento multi-filial
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Role:
+      type: string
+      enum: [ADMINISTRADOR, INSTRUMENTADOR]
+
+    HealthResponse:
+      type: object
+      required: [status, service, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [UP]
+        service:
+          type: string
+          example: iam-service
+        timestamp:
+          type: string
+          format: date-time
+
+    LoginRequest:
+      type: object
+      required: [login, senha]
+      properties:
+        login:
+          type: string
+          minLength: 3
+          maxLength: 80
+          example: admin
+        senha:
+          type: string
+          minLength: 6
+          writeOnly: true
+          example: admin123
+
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          minLength: 10
+
+    AuthResponse:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresInSeconds]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresInSeconds:
+          type: integer
+          format: int64
+          example: 3600
+
+    InstrumentadorResponse:
+      type: object
+      required: [id, nome, matricula, email, login, role, filialId, ativo, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+          example: Carlos Eduardo Silva
+        matricula:
+          type: string
+          example: INST-0042
+        email:
+          type: string
+          format: email
+          example: carlos.silva@industria.com.br
+        telefone:
+          type: [string, "null"]
+          example: "(62) 99999-1234"
+        login:
+          type: string
+          example: carlos.silva
+        role:
+          $ref: "#/components/schemas/Role"
+        filialId:
+          type: string
+          example: filial-neropolis
+        ativo:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateInstrumentadorRequest:
+      type: object
+      required: [nome, matricula, email, login, senha, role, filialId]
+      properties:
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 150
+        matricula:
+          type: string
+          minLength: 2
+          maxLength: 40
+        email:
+          type: string
+          format: email
+          maxLength: 180
+        telefone:
+          type: [string, "null"]
+          maxLength: 30
+        login:
+          type: string
+          minLength: 3
+          maxLength: 80
+        senha:
+          type: string
+          minLength: 6
+          maxLength: 100
+          writeOnly: true
+        role:
+          $ref: "#/components/schemas/Role"
+        filialId:
+          type: string
+          minLength: 1
+          maxLength: 64
+
+    UpdateInstrumentadorRequest:
+      type: object
+      properties:
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 150
+        matricula:
+          type: string
+          minLength: 2
+          maxLength: 40
+        email:
+          type: string
+          format: email
+          maxLength: 180
+        telefone:
+          type: [string, "null"]
+          maxLength: 30
+        senha:
+          type: string
+          minLength: 6
+          maxLength: 100
+          writeOnly: true
+        role:
+          $ref: "#/components/schemas/Role"
+        filialId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        ativo:
+          type: boolean
+
+    PageMeta:
+      type: object
+      required: [page, size, totalElements, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+
+    InstrumentadorPageResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/InstrumentadorResponse"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+
+    FieldErrorItem:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://fabrica.local/problems/validation-error
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldErrorItem"
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [Health]
+      summary: Verifica disponibilidade operacional do iam-service
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Serviço operacional
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Autentica um usuário ativo e emite accessToken e refreshToken
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Autenticação realizada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Credenciais inválidas ou usuário inativo
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "422":
+          description: Erro de validação de entrada
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Renova sessão utilizando refreshToken válido de usuário ativo
+      operationId: refreshToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: Novos tokens emitidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Refresh token inválido, expirado, do tipo incorreto ou usuário inativo
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Retorna os dados cadastrais do usuário autenticado
+      operationId: getCurrentUser
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Dados do usuário autenticado (sem senha)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstrumentadorResponse"
+        "401":
+          description: Token ausente, inválido ou usuário inativo
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /api/v1/instrumentadores:
+    get:
+      tags: [Instrumentadores]
+      summary: Lista paginada de instrumentadores respeitando RBAC e escopo de filial
+      operationId: listInstrumentadores
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: filialId
+          in: query
+          schema:
+            type: string
+          description: Filtro opcional por filial (ignorado/restrito para usuários de filial única)
+        - name: ativo
+          in: query
+          schema:
+            type: boolean
+          description: Filtro opcional por status ativo/inativo (INSTRUMENTADOR sempre visualiza apenas ativos)
+        - name: role
+          in: query
+          schema:
+            $ref: "#/components/schemas/Role"
+        - name: q
+          in: query
+          schema:
+            type: string
+          description: Busca parcial case-insensitive em nome, matrícula ou e-mail
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Página de instrumentadores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstrumentadorPageResponse"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Tentativa de consulta fora da filial permitida
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+    post:
+      tags: [Instrumentadores]
+      summary: Cadastra um novo instrumentador (somente ADMINISTRADOR)
+      operationId: createInstrumentador
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInstrumentadorRequest"
+      responses:
+        "201":
+          description: Instrumentador cadastrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstrumentadorResponse"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Sem permissão de ADMINISTRADOR ou fora da filial autorizada
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Login, e-mail ou matrícula já existente
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "422":
+          description: Erro de validação de campos ou regra de filial para perfil
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /api/v1/instrumentadores/{id}:
+    get:
+      tags: [Instrumentadores]
+      summary: Consulta detalhes de um instrumentador por ID
+      operationId: getInstrumentadorById
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Dados do instrumentador
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstrumentadorResponse"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Acesso fora da filial permitida
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Instrumentador não encontrado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+    patch:
+      tags: [Instrumentadores]
+      summary: Atualiza parcialmente um instrumentador (somente ADMINISTRADOR)
+      operationId: updateInstrumentador
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInstrumentadorRequest"
+      responses:
+        "200":
+          description: Instrumentador atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstrumentadorResponse"
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Sem permissão de ADMINISTRADOR ou fora da filial autorizada
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Instrumentador não encontrado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Conflito de unicidade ou violação de regra (ex. inativar a si mesmo ou último admin)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "422":
+          description: Erro de validação
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+    delete:
+      tags: [Instrumentadores]
+      summary: Inativa logicamente um instrumentador (somente ADMINISTRADOR)
+      operationId: deactivateInstrumentador
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Instrumentador inativado com sucesso
+        "401":
+          description: Não autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Sem permissão de ADMINISTRADOR ou fora da filial autorizada
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Instrumentador não encontrado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Tentativa de auto-inativação ou inativação do último administrador ativo
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
